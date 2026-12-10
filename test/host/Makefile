@@ -27,3 +27,15 @@ speech: build/speech
 
 build/speech: speech.cpp $(ROOT)/src/Speech.h $(ROOT)/src/Adpcm.h $(ROOT)/src/VoiceClips.h $(ROOT)/src/voice/voice.bin | build
 	$(CXX) -std=c++17 -O1 -Wall -Istubs -I$(ROOT)/src speech.cpp -o $@
+
+# Both screens together (the glucose screen with Grok's microphone, Grok's screen with the BG badge):
+# make -C test/host combined
+.PHONY: combined
+combined: build/combined
+	./build/combined
+	cd build && for f in c*.ppm; do sips -s format png "$$f" --out "$${f%.ppm}.png" >/dev/null; done
+
+build/combined: combined_preview.cpp $(ROOT)/src/Render.cpp $(ROOT)/src/Render.h $(ROOT)/src/Ui.cpp $(ROOT)/src/Ui.h | build
+	cc -O1 -I"$(U8)" -c "$(U8)/u8g2_fonts.c" -o build/u8g2_fonts.o
+	cc -O1 -c $(QR)/qrcodegen.c -o build/qrcodegen.o
+	$(CXX) $(CXXFLAGS) combined_preview.cpp $(ROOT)/src/Render.cpp $(ROOT)/src/Ui.cpp "$(GFX)/Adafruit_GFX.cpp" "$(U8)/U8g2_for_Adafruit_GFX.cpp" build/u8g2_fonts.o build/qrcodegen.o -o $@

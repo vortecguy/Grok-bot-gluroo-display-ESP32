@@ -35,9 +35,11 @@ struct HitAreas {
     HitBox graph;
     HitBox now;      // the NOW button while looking back
     HitBox clock;
+    HitBox mic;      // the microphone left of the clock: opens Grok
 };
 
-enum class Mic : uint8_t { Off, Listening, Heard };  // Heard: just after "Hey Gluroo"
+// Gray: Grok can be asked; green: "Hey Grok" was just heard; red with a line through it: muted.
+enum class Mic : uint8_t { Off, Listening, Heard, Muted };
 
 struct ScreenState {
     ScreenMode mode = ScreenMode::Connecting;
@@ -95,3 +97,10 @@ struct ScreenState {
 
 void renderScreen(GFXcanvas16& gfx, U8G2_FOR_ADAFRUIT_GFX& u8, const ScreenState& s);
 const HitAreas& lastHitAreas();
+
+// The latest BG as a small badge (value, trend arrow, age) for another screen, by the same colour and staleness
+// rules as the glucose screen, in the box x..x+w-1, y..y+BADGE_H-1. Draws nothing without a reading.
+constexpr int16_t BADGE_H = 96;
+void drawBgBadge(GFXcanvas16& gfx, U8G2_FOR_ADAFRUIT_GFX& u8, const ScreenState& s, int16_t x, int16_t y, int16_t w);
+// Changes whenever the badge would look different (a new reading, the age's minute, a staleness step).
+uint32_t badgeKey(const ScreenState& s);

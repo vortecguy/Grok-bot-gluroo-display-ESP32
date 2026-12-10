@@ -96,8 +96,9 @@ between them forces a full push, and that the glucose screen only redraws when i
 The internal RAM limit matters more than flash (the two builds come to about 2.6 + 1.6 MB, and the app partition
 is about 6.5 MB).
 
-- Each TLS session needs about 40-50 KB of internal RAM. The Grok WebSocket, Gluroo fetches, calendar, Tuya and
-  intercom must not all have TLS open at once. **Pause Gluroo polling while a Grok conversation is open**, and
+- Each TLS session needs about 40 KB. Grok's firmware already puts those buffers in PSRAM (`tlsCalloc` in
+  main.cpp), so the cost to internal RAM is small; still, the Grok WebSocket, Gluroo fetches, calendar and Tuya
+  should not all have TLS open at once. **Pause Gluroo polling while a Grok conversation is open**, and
   catch up as soon as it ends. The screen keeps showing the age, so a missed poll is visible.
 - Gluroo fetches run in their own task (`src/GlucoseFeed.*`, like the calendar's), and `src/NetLock.h` makes the
   calendar, the glucose fetch and the xAI key check take turns, so only one background HTTPS request is in flight.
@@ -133,8 +134,14 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    drawing never races the fetch. Each fetch logs its result, free internal RAM, the largest block and the task's
    unused stack (16 KB now; trim once measured); serial `g` shows the last one. Still to check on the board: heap
    during a conversation that starts mid-fetch, and a full day of polling.
-4. Screen switching between Render and Ui; the mic icon on the glucose screen; touch routing; the BG badge on
-   Grok's screen.
+4. **Done, previewed on the Mac, not yet run on hardware.** `src/GlucoseView.*` builds the glucose screen from
+   the feed's data and handles its taps and swipes. main.cpp picks the screen (`glucoseOnScreen()`): glucose when
+   it is home, Grok's while `grokBusy()` (a conversation or its error, a call, an announcement, an alarm, a
+   notice) and `HAND_BACK_MS` (2 s) after. Tapping the mic on the glucose screen asks Grok, or shows the sign-in
+   screen for a minute if not signed in. A tap on an empty part of Grok's screen (the badge too) ends the
+   conversation and goes back. Looking back is fetched by the feed task (`glucose::requestHistory`). Night
+   brightness applies everywhere; Grok's screen never goes below 20 % at night. `make -C test/host combined`
+   renders the mic states and the badge cases. Clock tap: logged only until step 5.
 5. Clips through Grok's audio driver; tapping the clock speaks.
 6. The `glucose` and `say_glucose` tools for Grok.
 7. Test with a display unit, a speaker and `tools/intercom/peer.py`. Run a full day with real Gluroo data and

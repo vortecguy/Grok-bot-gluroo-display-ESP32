@@ -27,6 +27,7 @@
 #include "Calendar.h"
 #include "Config.h"
 #include "GlucoseFeed.h"
+#include "GlucoseView.h"
 #include "NetLock.h"
 #include "Grok.h"
 #include "Home.h"
@@ -62,6 +63,13 @@ bool keyCheckPending = false;
 String notice;               // a short message in place of the status line
 uint32_t noticeUntil = 0;
 uint32_t lastHash = 0;
+// Which screen: the glucose screen is home; Grok's takes over while it is busy, and HAND_BACK_MS after.
+constexpr uint32_t HAND_BACK_MS = 2000;
+uint32_t grokUntilMs = 0;    // Grok's screen stays up until then
+uint32_t signInUntilMs = 0;  // the sign-in screen, asked for by tapping the microphone on the glucose screen
+bool showingGlucose = false; // what is on the panel now
+int appliedBrightness = -1;
+uint32_t wakeUntilMs = 0;    // a touch lit the screen while the night brightness is 0
 uint32_t lastFrameMs = 0;
 bool forceFull = true;
 
@@ -411,7 +419,7 @@ void onSaveParams() {
     tuya::configure(config.tuyaRegion, config.tuyaId, config.tuyaSecret);
 
     audio::setVolume(config.volume);
-    panel::setBrightness(config.brightness);
+    appliedBrightness = -1;  // applyBrightness() sets it, by day or night
     applyMic();
     setenv("TZ", config.timezone.c_str(), 1);
     tzset();
@@ -421,6 +429,7 @@ void onSaveParams() {
     }
     fillParams();  // never echo the key back into the page
     forceFull = true;
+    gview::invalidate();  // targets, units or flip may have changed
     Serial.println("[setup] settings saved");
 }
 
@@ -572,13 +581,54 @@ bool onMainScreen() {
     return online && config.hasKey() && keyState != KeyState::Rejected && !wm.getConfigPortalActive();
 }
 
+// The glucose screen is home when a Gluroo link is set and the device is online (signed in to Grok or not).
+bool glucoseHome() { return online && glu && glucose::configured() && !wm.getConfigPortalActive(); }
+
+// Grok's screen has something to show: a conversation (or its error), a call, an announcement, an alarm, a notice.
+bool grokBusy() {
+    return grok::active() || grok::state() == grok::State::Error || intercomBusy() || assistant::ringing() ||
+           (int32_t)(noticeUntil - millis()) > 0;
+}
+
+bool glucoseOnScreen() {
+    if (!glucoseHome()) return false;
+    const uint32_t now = millis();
+    if (grokBusy()) grokUntilMs = now + HAND_BACK_MS;
+    if ((int32_t)(grokUntilMs - now) > 0) return false;
+    if (!onMainScreen() && (int32_t)(signInUntilMs - now) > 0) return false;
+    return true;
+}
+
+// Back to the glucose screen at once.
+void handBack() {
+    grokUntilMs = signInUntilMs = noticeUntil = 0;
+}
+
+// The microphone on the glucose screen: ask Grok, or show how to sign in first.
+void askGrok() {
+    if (!onMainScreen()) {
+        signInUntilMs = millis() + 60000;
+        return;
+    }
+    if (grok::active()) return;
+    assistant::dismiss();  // clears a leftover alert line
+    talk();
+}
+
 void onTap(int16_t x, int16_t y) {
     if (assistant::ringing()) return assistant::dismiss();  // any tap stops the alarm
     // During a drop-in a tap anywhere hangs up; while recording an announcement it sends it.
     if (intercom::call() != intercom::Call::None) return intercom::hangUp();
     const intercom::Rec r = intercom::recording();
     if (r == intercom::Rec::Waiting || r == intercom::Rec::Recording) return intercom::stopRecording();
-    if (!onMainScreen()) return;
+    if (showingGlucose) {
+        if (gview::tap(x, y) == gview::Action::AskGrok) askGrok();
+        return;
+    }
+    if (!onMainScreen()) {  // the sign-in screen, opened from the glucose screen: a tap goes back
+        if (glucoseHome()) handBack();
+        return;
+    }
     if (ui::inMic(x, y)) {
         config.muted = !config.muted;
         config.save();
@@ -589,35 +639,76 @@ void onTap(int16_t x, int16_t y) {
         if (!grok::active()) assistant::dismiss();  // clears a leftover alert line
         if (grok::state() == grok::State::Speaking) grok::interrupt();
         else if (!grok::active()) talk();
+    } else if (glucoseHome()) {  // anywhere else (the BG badge too): back to the glucose screen
+        if (grok::active()) grok::end();
+        handBack();
     }
 }
 
 void handleTouch() {
     static bool wasDown = false, longDone = false;
     static uint32_t downMs = 0;
-    static int16_t x0 = 0, y0 = 0;
+    static int16_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // where the finger went down and where it is now
     const bool down = touch::pressed();
     if (down) {
+        int16_t x, y;
+        touch::position(config.flip, x, y);
         if (!wasDown) {
-            touch::position(config.flip, x0, y0);
+            x0 = x;
+            y0 = y;
             downMs = millis();
             longDone = false;
         }
+        x1 = x;
+        y1 = y;
+        const bool still = abs(x1 - x0) < 30 && abs(y1 - y0) < 30;
         const uint32_t held = millis() - downMs;
         if (!longDone && held > 1000 && intercom::call() != intercom::Call::None) {
             longDone = true;
             intercom::hangUp();
-        } else if (!longDone && held > 1000 && grok::active() && ui::inAgent(x0, y0)) {
+        } else if (!longDone && held > 1000 && !showingGlucose && grok::active() && ui::inAgent(x0, y0)) {
             longDone = true;
             grok::end();
-        } else if (!longDone && held > 6000) {
+        } else if (!longDone && still && held > 6000) {
             longDone = true;
             openHotspot();
         }
-    } else if (wasDown && !longDone && millis() - downMs < 800) {
-        onTap(x0, y0);
+    } else if (wasDown && !longDone) {
+        const int dx = x1 - x0, dy = y1 - y0;
+        if (appliedBrightness == 0) {  // backlight off at night: a touch only lights the screen for 15 s
+            wakeUntilMs = millis() + 15000;
+        } else if (showingGlucose && abs(dx) >= 50 && abs(dx) > 2 * abs(dy)) {
+            gview::swipe(dx > 0, y0);
+        } else if (abs(dx) < 30 && abs(dy) < 30 && millis() - downMs < (showingGlucose ? 1500u : 800u)) {
+            onTap(x0, y0);
+        }
     }
     wasDown = down;
+}
+
+// Night dimming from the settings. Grok's screen at night is dim but never dark.
+bool isNight(int hour) {
+    if (config.nightStart == config.nightEnd) return false;
+    if (config.nightStart < config.nightEnd) return hour >= config.nightStart && hour < config.nightEnd;
+    return hour >= config.nightStart || hour < config.nightEnd;
+}
+
+void applyBrightness() {
+    int want = config.brightness;
+    const time_t t = time(nullptr);
+    if (t > 1700000000) {
+        struct tm lt;
+        localtime_r(&t, &lt);
+        if (isNight(lt.tm_hour)) {
+            want = config.nightBrightness;
+            if (!showingGlucose && want < 20) want = 20;
+        }
+    }
+    if (want == 0 && wakeUntilMs && (int32_t)(millis() - wakeUntilMs) < 0) want = config.brightness;
+    if (want != appliedBrightness) {
+        panel::setBrightness(want);
+        appliedBrightness = want;
+    }
 }
 
 // ---- Screen -----------------------------------------------------------------------------------------------------
@@ -627,6 +718,26 @@ void render() {
     const bool busy = grok::active();
     if (now - lastFrameMs < (busy ? 33u : 66u)) return;
     lastFrameMs = now;
+
+    // The glucose screen: kept up to date (the badge on Grok's screen uses it), drawn when it is home and changed.
+    if (glu) {
+        const Mic mic = config.muted                                       ? Mic::Muted
+                        : intercom::wakeClaim() == intercom::Claim::Pending ? Mic::Heard
+                                                                            : Mic::Listening;
+        const String url = WiFi.status() == WL_CONNECTED ? "http://" + WiFi.localIP().toString() : String();
+        gview::update(*glu, haveSchedule ? schedSlots : nullptr, mic, url, mdnsHost + ".local");
+    }
+    if (glucoseOnScreen()) {
+        if (!showingGlucose) gview::invalidate();
+        showingGlucose = true;
+        if (gview::needsDraw()) {
+            gview::draw(*frame, u8);
+            panel::push(frame->getBuffer(), config.flip);
+        }
+        forceFull = true;  // Grok's screen is sent whole when it comes back
+        return;
+    }
+    showingGlucose = false;
 
     static String clock, status, caption, qr, line1, line2, line3, title, timers;
     static uint32_t capVersion = ~0u;
@@ -740,8 +851,11 @@ void render() {
 
     const uint32_t t0 = micros();
     ui::draw(*frame, u8, v, now);
+    // The latest BG under the microphone, so it never disappears behind Grok (outside the animated band).
+    const bool badge = v.screen == ui::Screen::Main && glucoseHome();
+    if (badge) drawBgBadge(*frame, u8, gview::state(), 0, 104, 112);
     const uint32_t t1 = micros();
-    const uint32_t h = ui::staticHash(v);
+    const uint32_t h = ui::staticHash(v) ^ (badge ? badgeKey(gview::state()) * 2654435761u : 0);
     if (forceFull || h != lastHash) {
         panel::push(frame->getBuffer(), config.flip);
         lastHash = h;
@@ -821,6 +935,7 @@ void setup() {
     assistant::setSpeaker(alarmSpeak);
     calendar::begin();
     glucose::begin();
+    gview::begin();
     if (void* m = heap_caps_malloc(sizeof(glucose::Data), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) glu = new (m) glucose::Data();
     applyGlucose(false);
     calendar::setUrl(config.calendarUrl);
@@ -923,6 +1038,10 @@ void loop() {
     }
 
     handleTouch();
+    if (gview::poll() == gview::Action::SpeakBg && showingGlucose) {
+        Serial.println("[voice] clock tapped: BG read-out not wired up yet");
+    }
+    applyBrightness();
     assistant::loop();
     intercom::loop(onMainScreen() && !grok::active(), !config.muted);
     {

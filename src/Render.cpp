@@ -382,16 +382,22 @@ void drawHeader(Painter& p, const ScreenState& s, bool stale) {
     const int16_t clockLeft = right - ampmW - clockW;
     p.text(u8g2_font_logisoso38_tn, clockLeft, 50, digits, WHITE);
     hits.clock = {(int16_t)(clockLeft - 6), 0, (int16_t)(W - 1), 62};
-    // Microphone: a capsule on a stand, gray while listening for "Hey Gluroo", green once heard.
+    // Microphone: a capsule on a stand. Gray: tap it (or say "Hey Grok") to ask Grok; green once heard; red and
+    // crossed out while muted.
     const int16_t micW = s.mic == Mic::Off ? 0 : 20;
     if (micW) {
         const int16_t cx = clockLeft - 12;
-        const uint16_t mc = s.mic == Mic::Heard ? BG_IN_RANGE : GRAY;
+        const uint16_t mc = s.mic == Mic::Heard ? BG_IN_RANGE : s.mic == Mic::Muted ? BG_LOW : GRAY;
         p.g.fillRoundRect(cx - 4, 16, 9, 16, 4, mc);
         p.g.drawCircleHelper(cx, 26, 8, 4 | 8, mc);
         p.g.drawCircleHelper(cx, 26, 7, 4 | 8, mc);
         p.g.fillRect(cx - 1, 34, 3, 7, mc);
         p.g.fillRect(cx - 5, 40, 11, 2, mc);
+        if (s.mic == Mic::Muted) {
+            for (int16_t d = -1; d <= 1; d++) p.g.drawLine(cx - 9 + d, 14, cx + 9 + d, 42, mc);
+        }
+        // Generous for a finger; it ends where the clock's tap area starts.
+        hits.mic = {(int16_t)(cx - 22), 0, (int16_t)(clockLeft - 7), 62};
     }
     if (*ampm) p.text(u8g2_font_helvB14_tf, right - ampmW + 4, 50, ampm, WHITE);
     int basal = 0, basalAge = 0;
@@ -1198,6 +1204,80 @@ void drawMessage(Painter& p, const ScreenState& s, uint16_t titleColor) {
 }  // namespace
 
 const HitAreas& lastHitAreas() { return hits; }
+
+namespace {
+// What the badge shows, worked out once for drawing and for badgeKey().
+struct Badge {
+    bool show = false, stale = false, hidden = false, warn = false;
+    int mgdl = 0, minutes = 0;
+    Trend trend = Trend::None;
+    uint16_t color = GRAY;
+};
+
+Badge badgeFor(const ScreenState& s) {
+    Badge b;
+    if (s.readings == nullptr || s.readings->empty() || !s.clockValid) return b;
+    const Reading& r = s.readings->latest();
+    b.show = true;
+    b.mgdl = r.mgdl;
+    b.trend = r.trend;
+    b.minutes = ageMinutes(s);
+    b.stale = b.minutes >= s.staleMinutes;
+    b.hidden = b.minutes >= s.hideMinutes;
+    b.warn = b.minutes >= s.warnMinutes;
+    b.color = b.stale ? GRAY : bgColor(r.mgdl, s.limits);
+    return b;
+}
+}  // namespace
+
+void drawBgBadge(GFXcanvas16& gfx, U8G2_FOR_ADAFRUIT_GFX& u8, const ScreenState& s, int16_t x, int16_t y, int16_t w) {
+    const Badge b = badgeFor(s);
+    if (!b.show) return;
+    u8.begin(gfx);
+    u8.setFontMode(1);
+    u8.setFontDirection(0);
+    Painter p{gfx, u8};
+    char value[8];
+    formatGlucose(b.mgdl, s.units, value, sizeof value);
+    const bool word = b.mgdl <= 39 || b.mgdl >= 401;
+    const uint8_t* font = word || b.hidden ? u8g2_font_helvB24_tf : u8g2_font_logisoso38_tn;
+    if (b.hidden) snprintf(value, sizeof value, "---");
+    // Value and arrow centred in the box; the arrow only while the value is current.
+    const bool arrow = !b.stale && !isnan(trendAngle(b.trend));
+    const float len = doubled(b.trend) ? 16 : 22;
+    const int16_t aw = arrow ? arrowsWidth(b.trend, len) + 6 : 0;
+    const int16_t vw = p.textWidth(font, value);
+    const int16_t left = x + (w - vw - aw) / 2;
+    const int16_t base = y + 46;
+    p.text(font, left, base, value, b.color);
+    if (b.stale && !b.hidden) gfx.fillRect(left - 3, base - 22, vw + 6, 4, BG_HIGH);
+    if (arrow) trendArrows(p, left + vw + 6 + aw / 2 - 3, base - 19, len, b.trend, b.color);
+    // Age, or "NO NEW BG" once stale.
+    char line[20];
+    if (b.stale) snprintf(line, sizeof line, "NO NEW BG");
+    else if (b.minutes < 60) snprintf(line, sizeof line, "%d min", b.minutes);
+    else snprintf(line, sizeof line, "%d h", b.minutes / 60);
+    p.textCentered(u8g2_font_helvB12_tf, x + w / 2, y + 72, line, b.stale || b.warn ? BG_HIGH : GRAY);
+    if (b.stale) {
+        char gap[16];
+        formatGap(b.minutes, gap, sizeof gap);
+        p.textCentered(u8g2_font_helvR12_tf, x + w / 2, y + 90, gap, BG_HIGH);
+    }
+}
+
+uint32_t badgeKey(const ScreenState& s) {
+    const Badge b = badgeFor(s);
+    if (!b.show) return 0;
+    uint32_t h = 2166136261u;
+    auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
+    mix(b.mgdl);
+    mix((uint32_t)b.trend);
+    mix(b.minutes);
+    mix(b.stale | (b.hidden << 1) | (b.warn << 2));
+    mix(b.color);
+    mix((uint32_t)s.units);
+    return h | 1;
+}
 
 void renderScreen(GFXcanvas16& gfx, U8G2_FOR_ADAFRUIT_GFX& u8, const ScreenState& s) {
     hits = HitAreas();

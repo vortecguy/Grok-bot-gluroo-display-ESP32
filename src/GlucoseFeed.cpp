@@ -34,7 +34,14 @@ std::atomic<bool> fetchNow{false};
 Data* shared = nullptr;
 uint32_t version = 1;
 String lastStatus = "not set up";
+// Looking back, under lock: what is wanted, and the last result.
+int64_t histWantEnd = 0, histWantWindow = 0;
+uint32_t histWantId = 0;
+History* histShared = nullptr;
+uint32_t histVersion = 1;
 // The task's own.
+History* histWork = nullptr;
+uint32_t histDoneId = 0;
 Data* work = nullptr;
 uint32_t lastFullFetchMs = 0, lastTreatmentsMs = 0;
 int64_t treatmentsWindow = 0;  // seconds the last treatments fetch covered
@@ -132,6 +139,31 @@ uint32_t fetch(const Config& src, bool treatments) {
     return wait;
 }
 
+// The window being looked back at: readings in it, treatments from 6 hours before it.
+void fetchHistory(const Config& src, bool treatments, int64_t end, int64_t window) {
+    History& h = *histWork;
+    h.readings.clear();
+    h.treatments.clear();
+    h.basals.clear();
+    gluroo::Result a, b = gluroo::Result::Ok;
+    {
+        net::Guard g;
+        a = gluroo::fetchEntries(src, MAX_READINGS, h.readings, end - window, end + 1);
+        h.readings.dropReposts();
+        if (a == gluroo::Result::Ok && treatments)
+            b = gluroo::fetchTreatments(src, end - window - LOOKBACK_SECONDS, h.treatments, h.basals, end + 1);
+    }
+    h.end = end;
+    h.window = window;
+    h.ok = a == gluroo::Result::Ok && b == gluroo::Result::Ok;
+    Serial.printf("[glucose] history: %lld h ending %lld: %s, %u readings, %u treatments, %u basals\n",
+                  (long long)(window / 3600), (long long)end, h.ok ? "ok" : "failed", (unsigned)h.readings.size(),
+                  (unsigned)h.treatments.size(), (unsigned)h.basals.size());
+    Lock l;
+    *histShared = h;
+    histVersion++;
+}
+
 void run(void*) {
     uint32_t next = 0;
     uint8_t fetchedHours = 0;
@@ -139,8 +171,13 @@ void run(void*) {
         vTaskDelay(pdMS_TO_TICKS(250));
         Config src;  // only the link and token are read by gluroo::fetch*
         bool treatments, restart, again;
+        int64_t wantEnd, wantWindow;
+        uint32_t wantId;
         {
             Lock l;
+            wantEnd = histWantEnd;
+            wantWindow = histWantWindow;
+            wantId = histWantId;
             src.url = url;
             src.token = token;
             treatments = treatmentsOn;
@@ -160,9 +197,14 @@ void run(void*) {
         if (fetchNow.exchange(false)) next = millis();
         if (windowHours.load() > fetchedHours) next = millis();  // a wider graph needs more readings now
         if (src.url.isEmpty() || work->tokenRejected) continue;
-        if ((int32_t)(millis() - next) < 0) continue;
-        // Not during a conversation: Grok's TLS session and audio need the internal RAM. Caught up right after.
+        // Not during a conversation: Grok's TLS session and audio come first. Caught up right after.
         if (WiFi.status() != WL_CONNECTED || utcNow() < 1700000000 || grok::active()) continue;
+        if (wantEnd && wantId != histDoneId) {  // someone is looking at that window: it goes first
+            histDoneId = wantId;
+            fetchHistory(src, treatments, wantEnd, wantWindow);
+            continue;
+        }
+        if ((int32_t)(millis() - next) < 0) continue;
         fetchedHours = windowHours.load();
         next = millis() + fetch(src, treatments);
     }
@@ -174,7 +216,9 @@ void begin() {
     lock = xSemaphoreCreateMutex();
     shared = inPsram<Data>();
     work = inPsram<Data>();
-    if (!shared || !work) {
+    histShared = inPsram<History>();
+    histWork = inPsram<History>();
+    if (!shared || !work || !histShared || !histWork) {
         Serial.println("[glucose] no PSRAM for the data: glucose off");
         return;
     }
@@ -208,6 +252,23 @@ bool take(Data& out, uint32_t& seen) {
     if (seen == version) return false;
     out = *shared;
     seen = version;
+    return true;
+}
+
+void requestHistory(int64_t end, int64_t window) {
+    if (!lock) return;
+    Lock l;
+    histWantEnd = end;
+    histWantWindow = window;
+    histWantId++;
+}
+
+bool takeHistory(History& out, uint32_t& seen) {
+    if (!lock || !histShared) return false;
+    Lock l;
+    if (seen == histVersion) return false;
+    out = *histShared;
+    seen = histVersion;
     return true;
 }
 
