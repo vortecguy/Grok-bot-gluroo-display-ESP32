@@ -16,6 +16,8 @@
 #include <WiFiClientSecure.h>
 #include <WiFiManager.h>
 #include <esp_heap_caps.h>
+
+#include <new>
 #include <mbedtls/platform.h>
 #include <mdns.h>
 #include <time.h>
@@ -24,6 +26,8 @@
 #include "Audio.h"
 #include "Calendar.h"
 #include "Config.h"
+#include "GlucoseFeed.h"
+#include "NetLock.h"
 #include "Grok.h"
 #include "Home.h"
 #include "Intercom.h"
@@ -151,9 +155,18 @@ WiFiManagerParameter pHouse("house", "House code (blank keeps the saved one; - r
 WiFiManagerParameter pDropIn("dropin", "Let the others drop in on this device (1 = yes)", "", 1);
 
 int clampInt(const char* s, int lo, int hi, int fallback);
-// Set when the glucose settings are saved, for the glucose fetch to pick up; source: the URL or token changed, so
-// what was fetched before no longer applies.
-bool glucoseSettingsChanged = false, glucoseSourceChanged = false;
+// The glucose data the screen draws from (a copy of the feed's, in PSRAM) and the basal schedule.
+glucose::Data* glu = nullptr;
+uint32_t gluSeen = 0;
+uint16_t schedSlots[48];  // scheduled basal per local half hour, u/hr x 100
+bool haveSchedule = false;
+
+// Hands the glucose settings to the feed. sourceChanged: the link or token changed, so old data is dropped.
+void applyGlucose(bool sourceChanged) {
+    glucose::configure(config.url, config.token, config.treatments, sourceChanged);
+    glucose::setWindowHours(config.graphHours);
+    haveSchedule = glucose::parseSchedule(config.basalSchedule, schedSlots);
+}
 
 void setNum(WiFiManagerParameter& p, int v) {
     char b[8];
@@ -389,9 +402,9 @@ void onSaveParams() {
     if (house == "-") config.houseCode = "";
     else if (house.length()) config.houseCode = house;
     config.allowDropIn = clampInt(pDropIn.getValue(), 0, 1, config.allowDropIn);
-    if (saveGlucoseParams()) glucoseSourceChanged = true;
-    glucoseSettingsChanged = true;
+    const bool glucoseSource = saveGlucoseParams();
     config.save();
+    applyGlucose(glucoseSource);
     applyIntercom();
     calendar::setUrl(config.calendarUrl);
     home::configure(config.haUrl, config.haToken);
@@ -430,6 +443,7 @@ String hotspotPassword() {
 
 // Asks xAI about the key (GET /v1/api-key): the "signed in" check.
 KeyState checkKey(const String& key) {
+    net::Guard g;  // one background HTTPS request at a time
     WiFiClientSecure tls;
     tls.setCACert(ROOT_CAS);
     HTTPClient http;
@@ -806,6 +820,9 @@ void setup() {
     assistant::begin();
     assistant::setSpeaker(alarmSpeak);
     calendar::begin();
+    glucose::begin();
+    if (void* m = heap_caps_malloc(sizeof(glucose::Data), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) glu = new (m) glucose::Data();
+    applyGlucose(false);
     calendar::setUrl(config.calendarUrl);
     intercom::begin();
     applyIntercom();
@@ -858,9 +875,10 @@ void loop() {
     // Development, on the serial port: "t" starts a conversation, as a tap on the agent does; "p<text>" and a
     // newline starts one with <text> as the user's first message (tests the tools without speaking).
     // Intercom: "h<code>" sets a house code until restart, "d<name>" drops in, "a" records an announcement,
-    // "x" hangs up.
+    // "x" hangs up. Glucose: "g" shows what the last fetch did.
     while (Serial.available()) {
         const int c = Serial.read();
+        if (c == 'g') Serial.printf("[glucose] %s\n", glucose::status().c_str());
         if (c == 't' && onMainScreen() && !grok::active()) talk();
         if (c == 'h') {
             String code = Serial.readStringUntil('\n');
@@ -937,5 +955,6 @@ void loop() {
             assistant::ringFor(shown);
         }
     }
+    if (glu) glucose::take(*glu, gluSeen);  // new glucose data, if the feed has any
     render();
 }

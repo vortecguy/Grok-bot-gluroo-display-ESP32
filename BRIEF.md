@@ -99,8 +99,8 @@ is about 6.5 MB).
 - Each TLS session needs about 40-50 KB of internal RAM. The Grok WebSocket, Gluroo fetches, calendar, Tuya and
   intercom must not all have TLS open at once. **Pause Gluroo polling while a Grok conversation is open**, and
   catch up as soon as it ends. The screen keeps showing the age, so a missed poll is visible.
-- Run Gluroo fetches in the same place Grok's calendar and Tuya fetches run now, so only one HTTPS request is in
-  flight at a time.
+- Gluroo fetches run in their own task (`src/GlucoseFeed.*`, like the calendar's), and `src/NetLock.h` makes the
+  calendar, the glucose fetch and the xAI key check take turns, so only one background HTTPS request is in flight.
 - Keep the large buffers (history, treatments, speech ring, recordings) in PSRAM, as both projects do.
 - Log free internal heap and the largest free block on the settings page and serial. Test the worst case: drop-in
   while a meeting alert fires during a Gluroo fetch.
@@ -127,9 +127,12 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
 2. **Done.** One settings page in sections: Grok; Clock, screen and sound (volume, day and night brightness,
    time zone, 24 h, flip); Glucose (with the forecast warning box); Home (calendar, Smart Life, Home Assistant);
    Intercom. The Gluroo token follows Grok's secret rules: never shown, blank keeps it, `-` removes it. Saving sets
-   `glucoseSettingsChanged` and, when the URL or token changed, `glucoseSourceChanged`. Step 3 must act on them
-   (parse the basal schedule, clear old data, fetch now), and step 4 applies night brightness.
-3. Gluroo polling in the main loop, with the pause during conversations. Check heap.
+   hands them to the glucose feed (`applyGlucose`); step 4 applies night brightness.
+3. **Done, not yet run on hardware.** `glucose::` feed task with gluroo-display's schedule, skipped while
+   `grok::active()` and caught up after. It publishes a copy that the loop takes (`glucose::take` into `glu`), so
+   drawing never races the fetch. Each fetch logs its result, free internal RAM, the largest block and the task's
+   unused stack (16 KB now; trim once measured); serial `g` shows the last one. Still to check on the board: heap
+   during a conversation that starts mid-fetch, and a full day of polling.
 4. Screen switching between Render and Ui; the mic icon on the glucose screen; touch routing; the BG badge on
    Grok's screen.
 5. Clips through Grok's audio driver; tapping the clock speaks.

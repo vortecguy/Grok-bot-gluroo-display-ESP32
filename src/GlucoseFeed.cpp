@@ -1,0 +1,252 @@
+#include "GlucoseFeed.h"
+
+#include <WiFi.h>
+#include <esp_heap_caps.h>
+#include <time.h>
+
+#include <algorithm>
+#include <atomic>
+#include <new>
+
+#include "Config.h"
+#include "Grok.h"
+#include "NetLock.h"
+
+namespace glucose {
+namespace {
+
+constexpr uint32_t RETRY_MS = 60 * 1000UL;
+constexpr uint32_t FULL_REFRESH_MS = 30 * 60 * 1000UL;
+constexpr uint32_t TREATMENTS_MS = 5 * 60 * 1000UL;
+constexpr int64_t READING_INTERVAL = 5 * 60;
+constexpr int64_t READING_DELAY = 25;               // Gluroo publishes a little after the sensor reading
+constexpr int64_t LOOKBACK_SECONDS = 6 * 3600;      // bells at the graph's left edge need the hours before it
+
+SemaphoreHandle_t lock = nullptr;
+// Settings, under lock.
+String url, token;
+bool treatmentsOn = true;
+bool dropData = false;  // the source changed: start again
+bool retry = false;     // the settings were saved: try again even after a rejected token
+std::atomic<uint8_t> windowHours{6};
+std::atomic<bool> fetchNow{false};
+// The published copy, under lock.
+Data* shared = nullptr;
+uint32_t version = 1;
+String lastStatus = "not set up";
+// The task's own.
+Data* work = nullptr;
+uint32_t lastFullFetchMs = 0, lastTreatmentsMs = 0;
+int64_t treatmentsWindow = 0;  // seconds the last treatments fetch covered
+bool reloadAfterGap = false;  // the first reading after a gap: reload the window for any filled-in readings
+
+struct Lock {
+    Lock() { xSemaphoreTake(lock, portMAX_DELAY); }
+    ~Lock() { xSemaphoreGive(lock); }
+};
+
+int64_t utcNow() { return (int64_t)time(nullptr); }
+
+template <typename T>
+T* inPsram() {
+    void* p = heap_caps_malloc(sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? new (p) T() : nullptr;
+}
+
+void publish(const String& st) {
+    Lock l;
+    *shared = *work;
+    version++;
+    lastStatus = st;
+}
+
+// One round, as gluroo-display's fetch(). Returns how long until the next.
+uint32_t fetch(const Config& src, bool treatments) {
+    Data& d = *work;
+    const uint32_t nowMs = millis();
+    const int64_t window = (int64_t)windowHours.load() * 3600;
+    const bool full = d.readings.empty() || nowMs - lastFullFetchMs > FULL_REFRESH_MS || d.entriesWindow < window ||
+                      reloadAfterGap;
+    const int64_t latestBefore = d.readings.empty() ? 0 : d.readings.latest().epoch;
+    const bool inGap = latestBefore != 0 && utcNow() - latestBefore > 10 * 60;
+    // ~125 readings per 6 hours from Gluroo, with room to spare.
+    const int fullCount = std::min((int)MAX_READINGS, windowHours.load() * 25 + 10);
+    gluroo::Result r;
+    size_t reposts = 0;
+    bool newReading = false;
+    {
+        net::Guard g;
+        r = gluroo::fetchEntries(src, full ? fullCount : 6, d.readings);
+        reposts = d.readings.dropReposts();  // never let a re-posted old value pass as new
+        newReading = r == gluroo::Result::Ok && !d.readings.empty() && d.readings.latest().epoch != latestBefore;
+        if (r == gluroo::Result::Ok && full) {
+            lastFullFetchMs = nowMs;
+            d.entriesWindow = window;
+            reloadAfterGap = false;
+        }
+        // Data is flowing again after a gap (the phone came back in range and uploaded its backlog).
+        if (newReading && inGap && !full) reloadAfterGap = true;
+        if (r == gluroo::Result::Ok && treatments &&
+            (newReading || !d.haveTreatments || nowMs - lastTreatmentsMs > TREATMENTS_MS || treatmentsWindow < window)) {
+            const gluroo::Result t =
+                gluroo::fetchTreatments(src, utcNow() - window - LOOKBACK_SECONDS, d.treatments, d.basals);
+            if (t == gluroo::Result::Ok) {
+                d.haveTreatments = true;
+                lastTreatmentsMs = nowMs;
+                treatmentsWindow = window;
+            }
+            int iob = gluroo::NO_VALUE, cob = gluroo::NO_VALUE;
+            if (gluroo::fetchOnBoard(src, iob, cob) == gluroo::Result::Ok) {
+                d.onBoardIob = iob;
+                d.onBoardCob = cob;
+                d.onBoardMs = millis();
+            }
+        }
+    }
+    d.readings.dropOlderThan(utcNow() - window - 600);
+    d.result = r;
+    d.haveResult = true;
+    if (r == gluroo::Result::BadToken) d.tokenRejected = true;
+
+    char st[240];
+    snprintf(st, sizeof st,
+             "%s (HTTP %d), %u readings (latest %d min old, %u re-posts dropped), %u treatments, %u basals, iob %d; "
+             "internal RAM %u free, largest block %u, task stack %u unused",
+             gluroo::describe(r), gluroo::lastHttpStatus(), (unsigned)d.readings.size(),
+             d.readings.empty() ? -1 : (int)((utcNow() - d.readings.latest().epoch) / 60), (unsigned)reposts,
+             (unsigned)d.treatments.size(), (unsigned)d.basals.size(), d.onBoardIob,
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+    Serial.printf("[glucose] %s\n", st);
+    publish(st);
+
+    // Next fetch: just after the next expected reading, or a minute from now.
+    uint32_t wait = RETRY_MS;
+    if (r == gluroo::Result::Ok && !d.readings.empty()) {
+        const int64_t due = d.readings.latest().epoch + READING_INTERVAL + READING_DELAY - utcNow();
+        if (due > 30 && due < READING_INTERVAL + READING_DELAY) wait = (uint32_t)due * 1000UL;
+        if (due <= 30 && due > -60) wait = 30 * 1000UL;
+    }
+    if (reloadAfterGap) wait = 2000;
+    return wait;
+}
+
+void run(void*) {
+    uint32_t next = 0;
+    uint8_t fetchedHours = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(250));
+        Config src;  // only the link and token are read by gluroo::fetch*
+        bool treatments, restart, again;
+        {
+            Lock l;
+            src.url = url;
+            src.token = token;
+            treatments = treatmentsOn;
+            restart = dropData;
+            again = retry;
+            dropData = retry = false;
+        }
+        if (again) work->tokenRejected = false;
+        if (restart) {
+            *work = Data();
+            lastFullFetchMs = lastTreatmentsMs = 0;
+            treatmentsWindow = 0;
+            reloadAfterGap = false;
+            publish(src.url.isEmpty() ? "not set up" : "fetching");
+            next = millis();
+        }
+        if (fetchNow.exchange(false)) next = millis();
+        if (windowHours.load() > fetchedHours) next = millis();  // a wider graph needs more readings now
+        if (src.url.isEmpty() || work->tokenRejected) continue;
+        if ((int32_t)(millis() - next) < 0) continue;
+        // Not during a conversation: Grok's TLS session and audio need the internal RAM. Caught up right after.
+        if (WiFi.status() != WL_CONNECTED || utcNow() < 1700000000 || grok::active()) continue;
+        fetchedHours = windowHours.load();
+        next = millis() + fetch(src, treatments);
+    }
+}
+
+}  // namespace
+
+void begin() {
+    lock = xSemaphoreCreateMutex();
+    shared = inPsram<Data>();
+    work = inPsram<Data>();
+    if (!shared || !work) {
+        Serial.println("[glucose] no PSRAM for the data: glucose off");
+        return;
+    }
+    xTaskCreatePinnedToCore(run, "glucose", 16384, nullptr, 1, nullptr, 0);
+}
+
+void configure(const String& u, const String& t, bool treatments, bool sourceChanged) {
+    if (!lock) return;
+    Lock l;
+    if (sourceChanged || u != url || t != token) dropData = true;
+    url = u;
+    token = t;
+    treatmentsOn = treatments;
+    retry = true;
+    fetchNow = true;
+}
+
+void setWindowHours(uint8_t hours) { windowHours = hours; }
+
+void fetchSoon() { fetchNow = true; }
+
+bool configured() {
+    if (!lock) return false;
+    Lock l;
+    return url.length() > 0;
+}
+
+bool take(Data& out, uint32_t& seen) {
+    if (!lock || !shared) return false;
+    Lock l;
+    if (seen == version) return false;
+    out = *shared;
+    seen = version;
+    return true;
+}
+
+String status() {
+    if (!lock) return "off";
+    Lock l;
+    return lastStatus;
+}
+
+bool parseSchedule(const String& text, uint16_t* slots) {
+    int startSlot[24];
+    uint16_t rate[24];
+    int n = 0;
+    int pos = 0;
+    while (pos < (int)text.length() && n < 24) {
+        int comma = text.indexOf(',', pos);
+        if (comma < 0) comma = text.length();
+        const String part = text.substring(pos, comma);
+        pos = comma + 1;
+        const int eq = part.indexOf('='), colon = part.indexOf(':');
+        if (eq < 0 || colon < 0 || colon > eq) continue;
+        const int h = part.substring(0, colon).toInt(), m = part.substring(colon + 1, eq).toInt();
+        const float r = part.substring(eq + 1).toFloat();
+        if (h < 0 || h > 23 || m < 0 || m > 59 || r < 0 || r > 20) continue;
+        startSlot[n] = (h * 60 + m) / 30;
+        rate[n] = (uint16_t)lroundf(r * 100);
+        n++;
+    }
+    if (n == 0) return false;
+    for (int slot = 0; slot < 48; slot++) {
+        int best = -1;  // the latest entry starting at or before this slot; before the first, the last one (wraps)
+        for (int i = 0; i < n; i++)
+            if (startSlot[i] <= slot && (best < 0 || startSlot[i] >= startSlot[best])) best = i;
+        if (best < 0)
+            for (int i = 0; i < n; i++)
+                if (best < 0 || startSlot[i] > startSlot[best]) best = i;
+        slots[slot] = rate[best];
+    }
+    return true;
+}
+
+}  // namespace glucose
