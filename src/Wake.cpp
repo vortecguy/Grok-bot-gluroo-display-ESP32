@@ -49,6 +49,40 @@ volatile bool detect = true;
 volatile bool capturing = false;
 volatile bool flag = false;
 volatile uint32_t heardMs = 0;
+volatile int16_t heardSnrDb10 = 0;
+volatile uint8_t heardConf = 0;
+
+// The voice's strength at a detection: the loudest LOUD_FRAMES of the last LEVEL_FRAMES 10 ms steps (about where
+// "Hey Grok" was said) against the background noise, followed as a slowly rising minimum.
+constexpr int LEVEL_FRAMES = 120, LOUD_FRAMES = 40;
+float levels[LEVEL_FRAMES];  // mean squares, listening task only
+int levelHead = 0, levelCount = 0;
+float noiseSq = 0;
+
+void trackLevel(float meanSq) {
+    levels[levelHead] = meanSq;
+    levelHead = (levelHead + 1) % LEVEL_FRAMES;
+    if (levelCount < LEVEL_FRAMES) levelCount++;
+    if (noiseSq <= 0 || meanSq < noiseSq) noiseSq = meanSq < 1 ? 1 : meanSq;
+    else noiseSq *= 1.0004f;  // rises 2x in about 17 s of steady sound, so speech barely lifts it
+}
+
+int16_t voiceSnr() {
+    if (levelCount == 0 || noiseSq <= 0) return 0;
+    float top[LOUD_FRAMES];
+    int n = 0;
+    for (int i = 0; i < levelCount; i++) {  // keep the LOUD_FRAMES largest
+        const float v = levels[i];
+        if (n < LOUD_FRAMES) { top[n++] = v; continue; }
+        int lo = 0;
+        for (int k = 1; k < n; k++) if (top[k] < top[lo]) lo = k;
+        if (v > top[lo]) top[lo] = v;
+    }
+    float sum = 0;
+    for (int i = 0; i < n; i++) sum += top[i];
+    const float db = 10.f * log10f((sum / n) / noiseSq);
+    return (int16_t)lroundf(fmaxf(-100.f, fminf(1000.f, db * 10.f)));
+}
 volatile uint8_t micLevel = 0;
 
 int16_t* cap = nullptr;
@@ -118,8 +152,10 @@ void listen(void*) {
             resetState();
             frames = inferences = 0;
             memset(recent, 0, sizeof recent);
+            levelCount = 0;
             needReset = false;
         }
+        trackLevel(sum / STEP_SAMPLES);
         size_t used = 0;
         const FrontendOutput out = FrontendProcessSamples(&frontend, mono, STEP_SAMPLES, &used);
         if (out.size != FEATURES) continue;
@@ -139,11 +175,13 @@ void listen(void*) {
             Serial.printf("[wake] close (average %d of %d needed)\n", total / WINDOW, CUTOFF);
         }
         if (total / WINDOW >= CUTOFF) {
+            heardSnrDb10 = voiceSnr();
+            heardConf = (uint8_t)(total / WINDOW);
             heardMs = millis();
             flag = true;
             quietUntil = millis() + QUIET_AFTER_MS;
             memset(recent, 0, sizeof recent);
-            Serial.printf("[wake] heard (average %d)\n", total / WINDOW);
+            Serial.printf("[wake] heard (average %d, voice %.1f dB over the noise)\n", total / WINDOW, heardSnrDb10 / 10.f);
         }
     }
 }
@@ -229,6 +267,8 @@ bool heard() {
 }
 
 uint32_t lastHeardMs() { return heardMs; }
+int16_t heardSnr() { return heardSnrDb10; }
+uint8_t heardConfidence() { return heardConf; }
 uint8_t level() { return micLevel; }
 
 void startCapture() {

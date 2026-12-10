@@ -45,6 +45,7 @@ Status: **0.1.0, running on the board** (December 2026).
 | Network name | Each unit answers to `grokbot-<name>.local`, the device name made DNS-safe (Kitchen: `grokbot-kitchen.local`), or `grokbot-<the hotspot's six characters>.local` before it has a name; the router's device list shows the same. It also takes `grokbot.local` when no other device answers to it. Grok tells you the address when asked how to change its settings. |
 | Drop-in | "Drop in on Kitchen": a two-way call to another Grok Bot in the home, connected at once (the other side chimes and shows who it is). Works like a speakerphone: speech is sent while someone talks, and each device's mic pauses while its speaker plays. Tap to hang up. Each device can refuse drop-ins (setting). |
 | Announcements | "Make an announcement": after a tone it records your voice until you stop (or tap), then every other Grok Bot plays a chime, "Announcement from Office" in Grok's voice, and your recording. |
+| Several units in earshot | When two or more Grok Bots with the same house code hear one "Hey Grok", the one that heard you best answers and the others stay quiet. Each compares your voice against its own background noise, so a louder microphone doesn't win by itself. It takes about 0.3 s, and only when other units are online. A unit whose timer is ringing always takes it, to stop the alarm. Units on firmware from before this feature still answer as before. |
 
 ## Layout
 
@@ -103,7 +104,13 @@ network by UDP broadcast (port 47820) and talk directly; nothing goes through xA
 authenticated with AES-128-GCM under a key made from the house code, so other devices on the network can't join,
 listen or send announcements. The protocol is described at the top of `src/Intercom.cpp`.
 
-Testing with one board: run a computer as a second device with `tools/intercom/peer.py` (see its README).
+**One answer to "Hey Grok".** A unit that hears the wake word broadcasts a claim (`WAKE` packet): how far your voice
+stood above its background noise, in dB, over the loudest 0.4 s of the last 1.2 s. It waits 0.3 s for claims
+from the others. The strongest answers, with ties going to the detector's score and then the device id, and it
+says so, so a unit that heard it late stays quiet too. Units without the feature ignore the packet type.
+
+Testing with one board: run a computer as a second device with `tools/intercom/peer.py` (see its README); its
+`contend` command makes the computer claim each "Hey Grok" at a chosen strength.
 
 ## Found on the hardware
 

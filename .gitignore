@@ -6,3 +6,4 @@ test/host/build/
 *.env
 secrets.h
 .vscode/
+__pycache__/
