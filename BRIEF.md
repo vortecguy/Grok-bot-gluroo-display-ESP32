@@ -48,6 +48,28 @@ only, below), and gluroo-display's `Audio.*`. Its clip player gets ported onto G
 | No Gluroo link set | Grok's idle screen, as now |
 | Settings / setup / QR | Grok's existing screens |
 
+When Grok hands the screen back:
+
+- **Conversation:** when the follow-up window (`followUpSec`, 16 s by default) closes with nothing heard, plus
+  about 2 s so the screen doesn't switch the instant Grok stops talking.
+- **Hang-up or tap:** at once.
+- **Timer, announcement, drop-in, meeting alert:** when it is stopped, finished or hung up.
+- **Error or lost connection:** at once, after the error is spoken.
+- If several overlap (a timer rings during a conversation), stay on Grok until the last one ends.
+
+### The BG badge on Grok's screen
+
+So the glucose never disappears entirely, Grok's screen shows a small badge in the left column under the mic
+icon (about x 0-112, y 104-200, outside the animated band `ANIM_X..ANIM_X+ANIM_W`):
+
+- The value in its range colour (Render's colours and limits), the trend arrow, and the age ("4 min").
+- The same stale rules as the glucose screen: orange age at 10 min, value crossed out and "NO NEW BG" at
+  `staleMinutes`, value hidden at 60 min. No badge at all when no Gluroo link is set.
+- Drawn from the same data and helpers as Render (one function used by both, not a second copy of the rules), and
+  included in `ui::staticHash` so it is pushed only when it changes: a new reading, the age ticking over a minute,
+  or a stale step.
+- Tapping it returns to the glucose screen, as a tap on any empty part of Grok's screen does.
+
 Touch:
 
 - All of gluroo-display's taps stay as they are: graph window, AC/IOB toggles, looking back through history.
@@ -103,7 +125,8 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    get them compiling next to Grok's (no screen switching yet).
 2. Merge `Config` and the settings page.
 3. Gluroo polling in the main loop, with the pause during conversations. Check heap.
-4. Screen switching between Render and Ui; the mic icon on the glucose screen; touch routing.
+4. Screen switching between Render and Ui; the mic icon on the glucose screen; touch routing; the BG badge on
+   Grok's screen.
 5. Clips through Grok's audio driver; tapping the clock speaks.
 6. The `glucose` and `say_glucose` tools for Grok.
 7. Test with a display unit, a speaker and `tools/intercom/peer.py`. Run a full day with real Gluroo data and
