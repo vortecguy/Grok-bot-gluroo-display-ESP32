@@ -150,8 +150,18 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    against the targets, trend, age, IOB and carbs logged in the last 3 hours, and deliberately no BG number;
    `say_glucose` queues the clip read-out ahead of Grok's reply. Grok's instructions say never to say or guess a
    glucose value and to give no dosing advice. Both are offered only with a Gluroo link set.
-7. Test with a display unit, a speaker and `tools/intercom/peer.py`. Run a full day with real Gluroo data and
-   watch heap, stale handling and missed polls.
+7. **Partly done, on the board (Freenove FNK0104N), with `tools/glucose/fake_nightscout.py` standing in for
+   the Gluroo link** (serial `u<url>` points the feed at it until restart; `g` shows the last fetch; `w` swipes
+   back on the graph; `f` dumps the frame for a screenshot). Seen working: the glucose screen as home, history
+   when swiping back, the mic icon starting Grok, Grok's screen with the BG badge, hand-back 2 s after the
+   conversation, "how is my sugar doing?" answered from the `glucose` tool with no number spoken, and
+   `say_glucose` playing 12 clips with Grok's short reply queued after. Fixed on the way: the feed task
+   overflowed its stack by building an 18 KB `Data` on it (now cleared in place; 12.8 KB of 16 KB unused over
+   HTTP), the `glucose` tool said "none" before the first fetch (now "loading"), and the boot logged an NVS
+   error looking for the old settings (now asked quietly). Internal RAM after a fetch: about 75 KB free, largest
+   block 61 KB. Still to do, needing a real Gluroo link entered on the settings page: heap and stack over
+   HTTPS, a full day of polling with stale and missed-poll handling, clip loudness next to Grok's voice, and
+   wake arbitration with a display unit and a speaker in the same room.
 8. README, guide, flyer and SAFETY.md, with the "for educational purposes only, not supported in any way"
    wording and the not-a-medical-device warning. The licences section lists both projects' components,
    including the clips' non-commercial (CC BY-NC) terms.

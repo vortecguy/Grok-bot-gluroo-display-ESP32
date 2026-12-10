@@ -996,10 +996,23 @@ void loop() {
     // Development, on the serial port: "t" starts a conversation, as a tap on the agent does; "p<text>" and a
     // newline starts one with <text> as the user's first message (tests the tools without speaking).
     // Intercom: "h<code>" sets a house code until restart, "d<name>" drops in, "a" records an announcement,
-    // "x" hangs up. Glucose: "g" shows what the last fetch did.
+    // "x" hangs up. Glucose: "g" shows what the last fetch did, "u<url>" fetches from that link until restart,
+    // "f" sends the screen's frame buffer, "w" swipes back on the glucose graph.
     while (Serial.available()) {
         const int c = Serial.read();
         if (c == 'g') Serial.printf("[glucose] %s\n", glucose::status().c_str());
+        if (c == 'w') gview::swipe(true, 200);  // "w": as a swipe right on the graph (the hours before)
+        if (c == 'f' && frame && frame->getBuffer()) {  // "f": what is on the screen, as raw RGB565 (for checks)
+            Serial.printf("\nFRAME %d %d\n", (int)frame->width(), (int)frame->height());
+            Serial.write((const uint8_t*)frame->getBuffer(), (size_t)frame->width() * frame->height() * 2);
+            Serial.println("\nEND FRAME");
+        }
+        if (c == 'u') {  // "u<url>": glucose from that link until restart (tools/glucose/fake_nightscout.py)
+            String url = Serial.readStringUntil('\n');
+            url.trim();
+            glucose::configure(url, "", true, true);
+            Serial.printf("[glucose] using %s until restart\n", url.length() ? url.c_str() : "nothing");
+        }
         if (c == 't' && onMainScreen() && !grok::active()) talk();
         if (c == 'h') {
             String code = Serial.readStringUntil('\n');

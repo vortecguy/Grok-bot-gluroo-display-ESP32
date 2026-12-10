@@ -1,6 +1,7 @@
 #include "Config.h"
 
 #include <Preferences.h>
+#include <nvs.h>
 
 Config config;
 
@@ -107,10 +108,14 @@ void Config::load() {
     p.end();
     if (!haveGlucose) {
         // A unit that ran gluroo-display before: take its glucose settings once (saved here on the next save).
-        Preferences old;
-        if (old.begin(GLUROO_NS, true)) {
-            if (old.isKey("url")) loadGlucose(*this, old);
-            old.end();
+        nvs_handle_t h;  // asked quietly first: Preferences logs an error when the namespace doesn't exist
+        if (nvs_open(GLUROO_NS, NVS_READONLY, &h) == ESP_OK) {
+            nvs_close(h);
+            Preferences old;
+            if (old.begin(GLUROO_NS, true)) {
+                if (old.isKey("url")) loadGlucose(*this, old);
+                old.end();
+            }
         }
     }
     if (agentName.length() == 0) agentName = "Grok";

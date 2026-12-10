@@ -42,7 +42,9 @@ String status() {
     const glucose::Data& d = *data;
     JsonDocument j;
     const int64_t now = (int64_t)time(nullptr);
-    if (d.readings.empty() || now < 1700000000) {
+    if (!d.haveResult) {
+        j["reading"] = "loading: the device has just started fetching; ask again in a moment";
+    } else if (d.readings.empty() || now < 1700000000) {
         j["reading"] = "none yet";
         if (d.haveResult && d.result != gluroo::Result::Ok) j["problem"] = gluroo::describe(d.result);
     } else {
@@ -131,8 +133,8 @@ bool call(const String& name, const String& args, String& r) {
         String what;
         // Queued now, ahead of Grok's reply, which plays after it.
         if (voice::sayGlucose(*data, &what, true))
-            r = result("The device is reading the numbers out now in a recorded voice. Don't repeat or guess them; "
-                       "say nothing more about them unless asked something else.");
+            r = result("The device is reading the numbers out now in a recorded voice, before your reply. Reply with "
+                       "two or three words at most, such as 'There you go.', and nothing about the numbers.");
         else
             r = result("The read-out isn't available right now (the speaker volume may be 0). Say you can't read "
                        "the number out at the moment and suggest looking at the screen.");

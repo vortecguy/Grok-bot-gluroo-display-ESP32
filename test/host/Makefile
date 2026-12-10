@@ -39,3 +39,14 @@ build/combined: combined_preview.cpp $(ROOT)/src/Render.cpp $(ROOT)/src/Render.h
 	cc -O1 -I"$(U8)" -c "$(U8)/u8g2_fonts.c" -o build/u8g2_fonts.o
 	cc -O1 -c $(QR)/qrcodegen.c -o build/qrcodegen.o
 	$(CXX) $(CXXFLAGS) combined_preview.cpp $(ROOT)/src/Render.cpp $(ROOT)/src/Ui.cpp "$(GFX)/Adafruit_GFX.cpp" "$(U8)/U8g2_for_Adafruit_GFX.cpp" build/u8g2_fonts.o build/qrcodegen.o -o $@
+
+# The glucose screen on its own (gluroo-display's previews), into build/glucose/: make -C test/host glucose
+.PHONY: glucose
+glucose: build/glucose_preview
+	mkdir -p build/glucose
+	./build/glucose_preview
+	cd build/glucose && for f in *.ppm; do sips -s format png "$$f" --out "$${f%.ppm}.png" >/dev/null; done
+
+build/glucose_preview: glucose_preview.cpp $(ROOT)/src/Render.cpp $(ROOT)/src/Render.h $(ROOT)/src/Glucose.h $(ROOT)/src/Treatments.h $(ROOT)/src/Basal.h | build
+	cc -O1 -I"$(U8)" -c "$(U8)/u8g2_fonts.c" -o build/u8g2_fonts.o
+	$(CXX) $(CXXFLAGS) glucose_preview.cpp $(ROOT)/src/Render.cpp "$(GFX)/Adafruit_GFX.cpp" "$(U8)/U8g2_for_Adafruit_GFX.cpp" build/u8g2_fonts.o -o $@

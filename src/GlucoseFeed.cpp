@@ -187,7 +187,15 @@ void run(void*) {
         }
         if (again) work->tokenRejected = false;
         if (restart) {
-            *work = Data();
+            // In place: a Data is ~18 KB, more than this task's stack, so never a temporary.
+            work->readings.clear();
+            work->treatments.clear();
+            work->basals.clear();
+            work->onBoardIob = work->onBoardCob = gluroo::NO_VALUE;
+            work->onBoardMs = 0;
+            work->haveTreatments = work->haveResult = work->tokenRejected = false;
+            work->result = gluroo::Result::Ok;
+            work->entriesWindow = 0;
             lastFullFetchMs = lastTreatmentsMs = 0;
             treatmentsWindow = 0;
             reloadAfterGap = false;
