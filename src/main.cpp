@@ -27,6 +27,7 @@
 #include "Calendar.h"
 #include "Config.h"
 #include "GlucoseFeed.h"
+#include "GlucoseTools.h"
 #include "GlucoseView.h"
 #include "NetLock.h"
 #include "Grok.h"
@@ -492,6 +493,7 @@ String instructions() {
          (WiFi.status() == WL_CONNECTED ? " (or http://" + WiFi.localIP().toString() + "/)" : String("")) +
          ", choose Setup, and save. Spell the address out naturally, saying dash and dot.";
     s += assistant::instructions();
+    s += glucosetools::instructions();
     if (config.persona.length()) s += " " + config.persona;
     return s;
 }
@@ -939,6 +941,7 @@ void setup() {
     Serial.printf("[voice] %s\n", voice::begin() ? "clips ready" : "clips missing: the BG read-out is off");
     glucose::begin();
     gview::begin();
+    glucosetools::begin();
     if (void* m = heap_caps_malloc(sizeof(glucose::Data), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) glu = new (m) glucose::Data();
     applyGlucose(false);
     calendar::setUrl(config.calendarUrl);

@@ -14,6 +14,7 @@
 #include "Grok.h"
 #include "Home.h"
 #include "Intercom.h"
+#include "GlucoseTools.h"
 #include "Memory.h"
 #include "Tuya.h"
 
@@ -319,6 +320,7 @@ String functionsJson() {
 {"type":"function","name":"get_calendar","description":"Read the user's calendar (meetings and events) from the start of today.","parameters":{"type":"object","properties":{"days":{"type":"integer","description":"How many days, 1 (today) to 7"}}}},
 {"type":"function","name":"end_conversation","description":"End the conversation and stop listening. Call it when the user says stop, thank you, thanks, that's all, never mind, goodbye or otherwise signals they are done.","parameters":{"type":"object","properties":{}}})JSON";
     f += ",\n" + memory::functionsJson();
+    f += glucosetools::functionsJson();
     if (tuya::configured())
         f += R"JSON(,
 {"type":"function","name":"smart_home_devices","description":"List the user's Smart Life devices with their current state (status codes and values, e.g. switch_led=true, bright_value_v2=500).","parameters":{"type":"object","properties":{}}},
@@ -373,7 +375,7 @@ String call(const String& name, const String& args, bool& end) {
     deserializeJson(a, args);  // a missing or broken argument object reads as empty
     Serial.printf("[assistant] %s %s\n", name.c_str(), args.c_str());
     String r;
-    if (memory::call(name, args, r)) {
+    if (memory::call(name, args, r) || glucosetools::call(name, args, r)) {
         Serial.printf("[assistant] -> %s\n", r.c_str());
         return r;
     }

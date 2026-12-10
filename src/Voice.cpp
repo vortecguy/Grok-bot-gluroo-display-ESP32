@@ -2,6 +2,8 @@
 
 #include <time.h>
 
+#include <atomic>
+
 #include "Adpcm.h"
 #include "Audio.h"
 #include "Config.h"
@@ -14,8 +16,8 @@ namespace {
 constexpr int WORD_GAP_MS = 70, SENTENCE_GAP_MS = 380;
 constexpr int LEAD_MS = 80;  // the amplifier wakes before the first word
 bool ready = false;
-bool active = false;
-uint32_t endPos = 0;  // the audio queue position where the read-out ends
+std::atomic<bool> active{false};  // set from the loop (clock) or Grok's task (its tool)
+std::atomic<uint32_t> endPos{0};  // the audio queue position where the read-out ends
 
 void silence(int ms) {
     static const int16_t zeros[160] = {0};
@@ -69,8 +71,8 @@ speech::Facts facts(const glucose::Data& d) {
     return f;
 }
 
-bool sayGlucose(const glucose::Data& d, String* what) {
-    if (!ready || config.volume == 0 || audio::playing()) return false;
+bool sayGlucose(const glucose::Data& d, String* what, bool inConversation) {
+    if (!ready || config.volume == 0 || (!inConversation && audio::playing())) return false;
     const speech::Facts f = facts(d);
     const speech::Sentence s = speech::bgAndInsulin(f);
     silence(LEAD_MS);

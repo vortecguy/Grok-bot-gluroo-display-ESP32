@@ -84,11 +84,10 @@ between them forces a full push, and that the glucose screen only redraws when i
 - **One wake word: "Hey Grok".** Two detectors at once would double internal RAM (about 100 KB arena) and CPU.
 - **Clips on Grok's driver.** Grok's `Audio` (`play`, `stop`, `chime`, positions) is the more capable one. Decode the
   ADPCM clips into PCM and feed them through `audio::play`. Remove `audio::say` from gluroo-display's code.
-- **Grok and glucose numbers.** Give Grok a `glucose` tool that returns the latest BG, trend, age, IOB, COB
-  and staleness, so it can answer things like "should I worry about the pizza". When the user asks for the
-  number itself ("what's my BG", "what's my sugar"), the tool tells Grok to call `say_glucose`, which plays the
-  clip sentence. Grok never reads the number out in its own voice. If the data is stale, the tool says so and
-  gives no number, which matches what the screen does.
+- **Grok and glucose numbers.** Grok's `glucose` tool gives it the range against the targets, the trend, the
+  age, IOB and carbs logged, but never the BG number, so it can't misstate one. When the user asks for the
+  number itself ("what's my BG", "what's my sugar"), Grok calls `say_glucose`, which plays the clip sentence.
+  If the data is stale, the tool says so and gives no range, which matches what the screen does.
 - **Barge-in and timers:** Grok's existing rules apply to clip playback too (a tap or "Hey Grok" stops it).
 
 ## 4. Network and memory
@@ -147,7 +146,10 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    again while it speaks stops it; asking Grok or a conversation starting stops it too. `voice::facts()` and
    `voice::sayGlucose()` are what step 6's tools call. Check on the board: clip loudness next to Grok's voice at
    the same volume setting.
-6. The `glucose` and `say_glucose` tools for Grok.
+6. **Done, not yet tried with Grok.** `src/GlucoseTools.*`: `glucose` returns current or stale, the range
+   against the targets, trend, age, IOB and carbs logged in the last 3 hours, and deliberately no BG number;
+   `say_glucose` queues the clip read-out ahead of Grok's reply. Grok's instructions say never to say or guess a
+   glucose value and to give no dosing advice. Both are offered only with a Gluroo link set.
 7. Test with a display unit, a speaker and `tools/intercom/peer.py`. Run a full day with real Gluroo data and
    watch heap, stale handling and missed polls.
 8. README, guide, flyer and SAFETY.md, with the "for educational purposes only, not supported in any way"

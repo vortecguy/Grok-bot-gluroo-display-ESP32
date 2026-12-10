@@ -12,8 +12,9 @@ namespace voice {
 
 bool begin();  // checks the clips are in flash
 // The latest BG, its trend and age, and IOB, as one sentence. False if nothing was queued (no clips, volume 0, or
-// the speaker is busy with something else). what: a short log line of what was said.
-bool sayGlucose(const glucose::Data& d, String* what = nullptr);
+// the speaker is busy with something else). what: a short log line of what was said. inConversation: Grok's tool
+// is asking, so it is queued even though the speaker is on (Grok's reply plays after it).
+bool sayGlucose(const glucose::Data& d, String* what = nullptr, bool inConversation = false);
 bool speaking();  // the read-out is still playing
 void stop();
 
