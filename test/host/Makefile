@@ -19,3 +19,11 @@ build/preview: preview.cpp $(ROOT)/src/Ui.cpp $(ROOT)/src/Ui.h | build
 
 build:
 	mkdir -p build
+
+# Spoken glucose answers as WAV files, from src/voice/voice.bin: make -C test/host speech
+.PHONY: speech
+speech: build/speech
+	./build/speech
+
+build/speech: speech.cpp $(ROOT)/src/Speech.h $(ROOT)/src/Adpcm.h $(ROOT)/src/VoiceClips.h $(ROOT)/src/voice/voice.bin | build
+	$(CXX) -std=c++17 -O1 -Wall -Istubs -I$(ROOT)/src speech.cpp -o $@

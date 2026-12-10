@@ -8,13 +8,11 @@ intercom protocol, so this unit, the display units and the speakers can drop in 
 
 ## Starting point
 
-- **Base:** `grokbot_display` at commit `3b0fa1f` (already copied here as the first commit).
-- **Glucose side:** `gluroo-display` at commit `2b6cbfc` ("Warn that the forecast depends on logged carbs").
-
-Both source repos had uncommitted work when this copy was made: Assistant/Intercom changes in grokbot_display,
-and Render, Glucose, Basal, NightscoutParse and preview changes in gluroo-display (plus an untracked
-`hey_grok.tflite` and `tools/wake/gen_grok.sh`). Commit them there first and bring them across, or this
-project starts behind them.
+- **Base:** `grokbot_display` at commit `3b0fa1f`, plus `70f961f` (announce a message in Grok's voice) and the
+  speaker's `271dd58` (TFLM reference kernels, which the old `reference/` ignore rule had kept out of git).
+- **Glucose side:** `gluroo-display` at commit `7b0f7c9` (forecast hidden while pump data is behind, basal
+  durations). The untracked `hey_grok.tflite` and `tools/wake/gen_grok.sh` there are leftovers from training Grok's
+  wake word; grokbot_display has the same files.
 
 Same board, same platform (espressif32 6.11.0), same libraries, same 480x320 landscape drawing.
 `Touch.*` is identical in both projects. Grok's `Panel.*` is gluroo-display's plus partial redraws (`pushRegion`).
@@ -121,8 +119,10 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
 
 ## 6. Order of work
 
-1. Commit the open work in both source repos and bring it across. Add the gluroo-display files from section 1,
-   get them compiling next to Grok's (no screen switching yet).
+1. **Done.** Open work committed in both source repos and brought across; the gluroo-display files from section 1
+   added and compiling next to Grok's; settings structs merged (glucose keys in the `grokbot` namespace, read once
+   from the old `gluroo` namespace on a unit that ran gluroo-display). Gluroo certificates in
+   `include/NightscoutCAs.h`; `make -C test/host speech` renders the spoken answers.
 2. Merge `Config` and the settings page.
 3. Gluroo polling in the main loop, with the pause during conversations. Check heap.
 4. Screen switching between Render and Ui; the mic icon on the glucose screen; touch routing; the BG badge on

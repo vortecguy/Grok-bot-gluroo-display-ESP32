@@ -1,0 +1,178 @@
+#include "Gluroo.h"
+
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <mbedtls/sha1.h>
+#include <time.h>
+
+#include "NightscoutParse.h"
+#include "NightscoutCAs.h"
+
+namespace gluroo {
+namespace {
+
+int httpStatus = 0;
+
+// A day of readings parses to ~100 KB: keep JSON documents in PSRAM, off the internal heap TLS needs.
+struct PsramAllocator : ArduinoJson::Allocator {
+    void* allocate(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+    void deallocate(void* p) override { heap_caps_free(p); }
+    void* reallocate(void* p, size_t n) override { return heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+};
+PsramAllocator psram;
+
+String isoTime(int64_t epoch) {
+    char out[24];
+    time_t t = (time_t)epoch;
+    struct tm g;
+    gmtime_r(&t, &g);
+    strftime(out, sizeof out, "%Y-%m-%dT%H:%M:%SZ", &g);
+    return String(out);
+}
+
+// "https://abc.ns.gluroo.com/?token=x" -> "https://abc.ns.gluroo.com"
+String baseUrl(const Config& c) {
+    String u = c.url;
+    u.trim();
+    const int q = u.indexOf('?');
+    if (q >= 0) u = u.substring(0, q);
+    while (u.endsWith("/")) u.remove(u.length() - 1);
+    if (!u.startsWith("http://") && !u.startsWith("https://")) u = String("https://") + u;
+    return u;
+}
+
+String token(const Config& c) {
+    String t = c.token;
+    t.trim();
+    if (t.length() == 0) {
+        const int q = c.url.indexOf("token=");
+        if (q >= 0) {
+            t = c.url.substring(q + 6);
+            const int amp = t.indexOf('&');
+            if (amp >= 0) t = t.substring(0, amp);
+            t.trim();
+        }
+    }
+    return t;
+}
+
+String sha1Hex(const String& s) {
+    uint8_t d[20];
+    mbedtls_sha1_ret((const unsigned char*)s.c_str(), s.length(), d);
+    char hex[41];
+    for (int i = 0; i < 20; i++) snprintf(hex + i * 2, 3, "%02x", d[i]);
+    return String(hex);
+}
+
+// GETs `path` and parses the JSON array straight from the connection through `filter`.
+Result getJson(const Config& c, const String& path, JsonDocument& filter, JsonDocument& doc) {
+    httpStatus = 0;
+    const String t = token(c);
+    String url = baseUrl(c) + path;
+    if (t.length()) url += String(path.indexOf('?') >= 0 ? "&" : "?") + "token=" + t;
+
+    const bool tls = url.startsWith("https://");
+    WiFiClientSecure secure;
+    WiFiClient plain;
+    if (tls) {
+        secure.setCACert(NIGHTSCOUT_ROOT_CAS);
+        secure.setTimeout(15);
+    }
+    HTTPClient http;
+    http.setTimeout(15000);
+    http.setReuse(false);
+    http.useHTTP10(true);  // no chunked encoding, so the stream is plain JSON
+    if (!(tls ? http.begin(secure, url) : http.begin(plain, url))) return Result::NetworkError;
+    http.addHeader("Accept", "application/json");
+    http.setUserAgent("GrokBot/" GROKBOT_VERSION);
+    if (t.length()) http.addHeader("api-secret", sha1Hex(t));  // Nightscout API_SECRET style
+    const int status = http.GET();
+    httpStatus = status;
+    Result r = Result::Ok;
+    if (status <= 0) {
+        r = Result::NetworkError;
+    } else if (status == 401 || status == 403) {
+        r = Result::BadToken;
+    } else if (status != 200) {
+        r = Result::ServerError;
+    } else if (deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) {
+        r = Result::ServerError;
+    }
+    http.end();
+    return r;
+}
+
+}  // namespace
+
+Result fetchEntries(const Config& c, int count, ReadingBuffer& out, int64_t fromEpoch, int64_t toEpoch) {
+    JsonDocument filter;
+    nightscout::entriesFilter(filter);
+    JsonDocument doc(&psram);
+    String path = String("/api/v1/entries/sgv.json?count=") + count;
+    if (toEpoch > 0) {  // milliseconds, as Nightscout's `date`
+        path += String("&find[date][$gte]=") + String((double)fromEpoch * 1000.0, 0) + "&find[date][$lt]=" +
+                String((double)toEpoch * 1000.0, 0);
+    }
+    const Result r = getJson(c, path, filter, doc);
+    if (r != Result::Ok) return r;
+    return nightscout::readEntries(doc, out) < 0 ? Result::ServerError : Result::Ok;
+}
+
+Result fetchTreatments(const Config& c, int64_t sinceEpoch, TreatmentBuffer& out, BasalBuffer& basals, int64_t untilEpoch) {
+    JsonDocument filter;
+    nightscout::treatmentsFilter(filter);
+    JsonDocument doc(&psram);
+    String path = "/api/v1/treatments.json?count=1000&find[created_at][$gte]=" + isoTime(sinceEpoch);
+    if (untilEpoch > 0) path += "&find[created_at][$lt]=" + isoTime(untilEpoch);
+    const Result r = getJson(c, path, filter, doc);
+    if (r != Result::Ok) return r;
+    // On the heap (PSRAM): ~10 KB, far too much for the loop task's stack next to the TLS client.
+    static TreatmentBuffer* fresh = new TreatmentBuffer;
+    static BasalBuffer* freshBasals = new BasalBuffer;
+    fresh->clear();
+    freshBasals->clear();
+    if (nightscout::readTreatments(doc, *fresh) < 0) return Result::ServerError;
+    out = *fresh;  // the source is the record: a deleted treatment disappears here too
+    nightscout::readBasals(doc, *freshBasals);
+    basals = *freshBasals;
+    return Result::Ok;
+}
+
+Result fetchOnBoard(const Config& c, int& iobCenti, int& cobGrams) {
+    JsonDocument filter;
+    filter[0]["glurooIob"] = true;
+    filter[0]["glurooCob"] = true;
+    filter[0]["openaps"]["iob"]["iob"] = true;
+    JsonDocument doc;
+    const Result r = getJson(c, "/api/v1/devicestatus.json?count=1", filter, doc);
+    if (r != Result::Ok) return r;
+    JsonObject d = doc[0];
+    if (d.isNull()) return Result::ServerError;
+    iobCenti = NO_VALUE;
+    cobGrams = NO_VALUE;
+    if (d["glurooIob"].is<float>()) {
+        iobCenti = (int)lroundf(d["glurooIob"].as<float>() * 100);
+    } else if (d["openaps"]["iob"]["iob"].is<float>()) {
+        iobCenti = (int)lroundf(d["openaps"]["iob"]["iob"].as<float>() * 100);
+    }
+    if (d["glurooCob"].is<float>()) cobGrams = (int)lroundf(d["glurooCob"].as<float>());
+    return Result::Ok;
+}
+
+const char* describe(Result r) {
+    switch (r) {
+        case Result::Ok:
+            return "connected";
+        case Result::BadToken:
+            return "Gluroo rejected the token";
+        case Result::NetworkError:
+            return "cannot reach Gluroo";
+        default:
+            return "unexpected answer from Gluroo";
+    }
+}
+
+int lastHttpStatus() { return httpStatus; }
+
+}  // namespace gluroo
