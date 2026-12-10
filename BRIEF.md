@@ -1,0 +1,120 @@
+# Grok Bot Glucose: project brief
+
+One Freenove FNK0104N that is both a Grok Bot (the "Hey Grok" voice assistant with timers, reminders, calendar,
+smart home, drop-in and announcements) and a Gluroo Display (latest BG, active carbs, insulin on board, basal, the
+graph and the forecast). The glucose screen is what the unit shows when idle. Grok takes over the screen only
+while a conversation, timer, announcement or drop-in is on. It stays compatible with the other Grok Bots: same
+intercom protocol, so this unit, the display units and the speakers can drop in on and announce to each other.
+
+## Starting point
+
+- **Base:** `grokbot_display` at commit `3b0fa1f` (already copied here as the first commit).
+- **Glucose side:** `gluroo-display` at commit `2b6cbfc` ("Warn that the forecast depends on logged carbs").
+
+Both source repos had uncommitted work when this copy was made: Assistant/Intercom changes in grokbot_display,
+and Render, Glucose, Basal, NightscoutParse and preview changes in gluroo-display (plus an untracked
+`hey_grok.tflite` and `tools/wake/gen_grok.sh`). Commit them there first and bring them across, or this
+project starts behind them.
+
+Same board, same platform (espressif32 6.11.0), same libraries, same 480x320 landscape drawing.
+`Touch.*` is identical in both projects. Grok's `Panel.*` is gluroo-display's plus partial redraws (`pushRegion`).
+
+## 1. Files from gluroo-display
+
+Bring across unchanged:
+
+| File | What |
+|---|---|
+| `src/Gluroo.*`, `src/NightscoutParse.h` | Fetch readings, treatments and on-board figures from the Global Connect link |
+| `src/Glucose.h`, `src/Basal.h`, `src/Treatments.h` | Data types, IOB/COB and basal models, the forecast |
+| `src/Render.*` | The glucose screen. Takes a `ScreenState` and draws a whole frame |
+| `src/Speech.h`, `src/VoiceClips.h`, `src/Adpcm.h`, `src/voice/voice.bin` | Spoken BG from recorded clips |
+| `tools/voice/` | Rebuilds `voice.bin` |
+| `test/host/speech.cpp` | Speech sentence test |
+| `LICENSES/Logisoso-OFL-1.1.txt` | The glucose digits' font |
+| `docs/SAFETY.md` | Warnings and limitations, kept close to word for word |
+
+Not needed: `Panel.*`, `Touch.*` (Grok's are the same or newer), `Wake.*` and `hey_gluroo.tflite` (one wake word
+only, below), and gluroo-display's `Audio.*`. Its clip player gets ported onto Grok's audio driver (section 3).
+
+## 2. The screen
+
+| State | Screen |
+|---|---|
+| Idle | The glucose screen (Render), with Grok's mic icon in place of gluroo-display's |
+| "Hey Grok" heard, or tap the mic icon | Grok's conversation screen (Ui) until the conversation ends, then back to glucose |
+| Timer ringing, announcement, drop-in, meeting alert | Grok's screen while it lasts |
+| Not signed in to xAI | Glucose screen still works; a small notice where the mic icon goes |
+| No Gluroo link set | Grok's idle screen, as now |
+| Settings / setup / QR | Grok's existing screens |
+
+Touch:
+
+- All of gluroo-display's taps stay as they are: graph window, AC/IOB toggles, looking back through history.
+- **Tap the clock:** speaks BG, trend, age and IOB from the clips, as in gluroo-display.
+- **Tap the mic icon:** opens Grok, as tapping the agent does now.
+- A tap on Grok's screen that isn't a control goes back to glucose and ends the conversation.
+
+Redraw costs: Render draws a full frame, while Ui does partial updates for the animation. Make sure switching
+between them forces a full push, and that the glucose screen only redraws when its data, the clock or the age changes.
+
+## 3. Audio and the wake word
+
+- **One wake word: "Hey Grok".** Two detectors at once would double internal RAM (about 100 KB arena) and CPU.
+- **Clips on Grok's driver.** Grok's `Audio` (`play`, `stop`, `chime`, positions) is the more capable one. Decode the
+  ADPCM clips into PCM and feed them through `audio::play`. Remove `audio::say` from gluroo-display's code.
+- **Grok and glucose numbers.** Give Grok a `glucose` tool that returns the latest BG, trend, age, IOB, COB
+  and staleness, so it can answer things like "should I worry about the pizza". When the user asks for the
+  number itself ("what's my BG", "what's my sugar"), the tool tells Grok to call `say_glucose`, which plays the
+  clip sentence. Grok never reads the number out in its own voice. If the data is stale, the tool says so and
+  gives no number, which matches what the screen does.
+- **Barge-in and timers:** Grok's existing rules apply to clip playback too (a tap or "Hey Grok" stops it).
+
+## 4. Network and memory
+
+The internal RAM limit matters more than flash (the two builds come to about 2.6 + 1.6 MB, and the app partition
+is about 6.5 MB).
+
+- Each TLS session needs about 40-50 KB of internal RAM. The Grok WebSocket, Gluroo fetches, calendar, Tuya and
+  intercom must not all have TLS open at once. **Pause Gluroo polling while a Grok conversation is open**, and
+  catch up as soon as it ends. The screen keeps showing the age, so a missed poll is visible.
+- Run Gluroo fetches in the same place Grok's calendar and Tuya fetches run now, so only one HTTPS request is in
+  flight at a time.
+- Keep the large buffers (history, treatments, speech ring, recordings) in PSRAM, as both projects do.
+- Log free internal heap and the largest free block on the settings page and serial. Test the worst case: drop-in
+  while a meeting alert fires during a Gluroo fetch.
+
+## 5. Settings
+
+Merge the two `Config` structs into one, stored under one NVS namespace:
+
+- **From Grok:** key, name, voice, persona, location, timezone, 24 h, volume, brightness, follow-up, mute,
+  wake word, chimes, captions, web search, flip, calendar, Tuya/Home Assistant, device name, house code, drop-in.
+- **From gluroo-display:** Global Connect URL and token, units, limits, night brightness and hours, treatments,
+  IOB/carb times, ISF, carb ratio, curve shapes, basal schedule, future strip, forecast, stale minutes, graph view
+  state.
+- **Shared settings, which become one each:** timezone, 24 h, volume, brightness, flip. gluroo-display's
+  `microphone` becomes Grok's `wakeWord` / `muted`.
+- Group the settings page into sections: Grok, Glucose, Home, Intercom.
+
+## 6. Order of work
+
+1. Commit the open work in both source repos and bring it across. Add the gluroo-display files from section 1,
+   get them compiling next to Grok's (no screen switching yet).
+2. Merge `Config` and the settings page.
+3. Gluroo polling in the main loop, with the pause during conversations. Check heap.
+4. Screen switching between Render and Ui; the mic icon on the glucose screen; touch routing.
+5. Clips through Grok's audio driver; tapping the clock speaks.
+6. The `glucose` and `say_glucose` tools for Grok.
+7. Test with a display unit, a speaker and `tools/intercom/peer.py`. Run a full day with real Gluroo data and
+   watch heap, stale handling and missed polls.
+8. README, guide, flyer and SAFETY.md, with the "for educational purposes only, not supported in any way"
+   wording and the not-a-medical-device warning. The licences section lists both projects' components,
+   including the clips' non-commercial (CC BY-NC) terms.
+
+## Open questions
+
+- Product name and repo name (this folder is `grokbot_gluroo`).
+- Whether the glucose screen should show Grok's next timer or meeting in a corner.
+- Whether Grok should speak low/high alerts on its own. gluroo-display deliberately has no alarms; adding them
+  changes the safety position and needs its own decision.
