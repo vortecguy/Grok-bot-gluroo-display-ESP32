@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grok Bot Glucose: glucose in view, Grok in earshot</title>
+<meta name="description" content="Hobby firmware that turns a Freenove 3.5-inch ESP32-S3 touch display into a glucose screen that is also a Hey Grok voice assistant.">
+<style>
+  @page { size: letter; margin: 0; }
+  :root {
+    --ink: #14202a; --muted: #52616b; --line: #d5dee3; --paper: #ffffff; --wash: #f1f6f4;
+    --green: #2f9e6e; --green-ink: #0b3d27; --pink: #d9508c; --blue: #3f86c4; --orange: #e0832e;
+    --display: ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", system-ui, sans-serif;
+    --body: -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #e6ecea; }
+  body { font-family: var(--body); color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 8.5in; height: 11in; margin: 0 auto; background: var(--paper); padding: 0.4in 0.5in 0.3in;
+          display: grid; grid-template-rows: auto auto auto auto auto auto auto; align-content: start; gap: 0.1in; overflow: hidden; }
+  @media screen { .page { margin: 0 auto; box-shadow: 0 10px 40px rgba(0,0,0,.15); } }
+  h1, h2, h3 { font-family: var(--display); margin: 0; letter-spacing: -0.01em; }
+  p { margin: 0; }
+
+  header { display: grid; gap: 6px; }
+  .eyebrow { font: 700 11px/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--green); }
+  h1 { font-size: 40px; line-height: 1.02; }
+  h1 span { color: var(--green); }
+  .lede { font-size: 14.5px; line-height: 1.45; color: var(--muted); max-width: 6.6in; }
+
+  .hero { display: grid; place-items: center; padding: 6px 0 2px; }
+  .pair { display: flex; gap: 0.2in; align-items: center; }
+  .pair .arrow { font: 700 13px/1.25 var(--body); color: var(--green); text-align: center; width: 0.7in; }
+  .device { background: linear-gradient(160deg, #2b3136, #15181b 55%, #0b0c0e); border-radius: 18px; padding: 14px;
+            box-shadow: 0 18px 36px rgba(10, 20, 25, .28), inset 0 1px 0 rgba(255,255,255,.08); }
+  .device img { display: block; width: 2.75in; height: auto; image-rendering: pixelated; border-radius: 4px; }
+  @media print { .device { box-shadow: none; } }  /* Chrome prints a large blurred shadow as a gray box */
+  .caption { font-size: 11px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+  .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 11px; display: grid; gap: 6px; align-content: start; }
+  .card h3 { font-size: 14.5px; display: flex; align-items: center; gap: 7px; }
+  .card h3 i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .card p { font-size: 10.8px; line-height: 1.42; color: var(--muted); }
+
+  .flow { background: var(--wash); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; }
+  .flow h2 { font-size: 15px; }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); align-items: stretch; gap: 0; }
+  .step { position: relative; text-align: center; font-size: 11px; line-height: 1.25; padding: 6px 6px; background: #fff;
+          border: 1px solid var(--line); border-radius: 10px; margin: 0 12px; display: grid; gap: 2px; align-content: center; }
+  .step b { font-size: 12.5px; }
+  .step span { color: var(--muted); }
+  .step:not(:last-child)::after { content: "→"; position: absolute; right: -19px; top: 50%; transform: translateY(-50%);
+          font: 700 16px var(--body); color: var(--green); }
+  .step.me { border-color: var(--green); background: #eaf7f0; }
+
+  .bottom { display: grid; grid-template-columns: 1fr 1.12fr; gap: 16px; align-content: start; }
+  .need h2, .touch h2 { font-size: 15px; margin-bottom: 6px; }
+  .need ul { margin: 0; padding-left: 18px; font-size: 11.5px; line-height: 1.45; color: var(--ink); }
+  .need li span { color: var(--muted); }
+  .need a { color: var(--green); text-decoration: none; font-weight: 600; }
+  .touch table { border-collapse: collapse; width: 100%; font-size: 11.8px; }
+  .touch td { padding: 3px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .touch td:first-child { font-weight: 600; padding-right: 10px; white-space: nowrap; }
+  .touch td:last-child { color: var(--muted); }
+
+  .safety { border: 1.5px solid var(--orange); background: #fff7ef; border-radius: 12px; padding: 10px 14px; font-size: 11.5px; line-height: 1.45; }
+  .safety b { color: #a85211; }
+
+  footer { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px;
+           font-size: 12px; color: var(--muted); }
+  footer b { color: var(--ink); font-size: 14px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="eyebrow">A hobby project · for educational purposes only</div>
+    <h1>Glucose in view. <span>Grok in earshot.</span></h1>
+    <p class="lede">Grok Bot Glucose turns a 3.5-inch touch screen into a desk or kitchen glance at the person you care for: their latest glucose, the carbs and insulin still working, and a graph that reads like the Gluroo app. Say “Hey Grok” and the same screen becomes a voice assistant, with the BG kept in the corner.</p>
+  </header>
+
+  <div class="hero">
+    <div class="pair">
+      <div class="device"><img src="img/20_glucose_home.png" alt="The glucose screen: 140 steady, carbs and insulin, the clock and a 6-hour graph"></div>
+      <div class="arrow">“Hey Grok”<br>→<br>← done</div>
+      <div class="device"><img src="img/22_badge_listening.png" alt="Grok listening, with the BG 142 rising in a box on the left"></div>
+    </div>
+    <div class="caption">Actual screens, drawn by the firmware itself, with made-up data.</div>
+  </div>
+
+  <section class="features">
+    <div class="card"><h3><i style="background:var(--green)"></i>At a glance</h3>
+      <p>Latest BG in its range colour with trend and change, active carbs and insulin on board, the basal rate, a big clock, and a graph of carbs against insulin.</p></div>
+    <div class="card"><h3><i style="background:var(--pink)"></i>Ask about it</h3>
+      <p>“How’s my sugar doing?” Grok answers in range, trend and insulin on board. Ask for the number and a recorded voice reads it straight from the data.</p></div>
+    <div class="card"><h3><i style="background:var(--orange)"></i>Never stale</h3>
+      <p>Old data can't pass as new. Ages turn orange, then "NO NEW BG", then the number hides. It even catches Gluroo re-posting an old value.</p></div>
+    <div class="card"><h3><i style="background:var(--blue)"></i>A whole assistant</h3>
+      <p>Questions with web search, cooking timers, reminders, calendar, lights and plugs, and drop-in calls between Grok Bots in the home.</p></div>
+  </section>
+
+  <section class="flow">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><b>Sensor &amp; pump</b><span>CGM readings, doses</span></div>
+      <div class="step"><b>Phone</b><span>uploads to Gluroo</span></div>
+      <div class="step"><b>Gluroo</b><span>Global Connect link</span></div>
+      <div class="step"><b>Your WiFi</b><span>about every 5 min</span></div>
+      <div class="step me"><b>Grok Bot Glucose</b><span>and xAI’s Grok when you ask</span></div>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <div class="need">
+      <h2>What you need</h2>
+      <ul>
+        <li><b>Freenove FNK0104N</b> 3.5" ESP32-S3 touch display <span>(the N model)</span> and a small 8 Ω speaker</li>
+        <li>A USB-C data cable and any computer, <span>once, to install</span></li>
+        <li><b>Gluroo</b> with <b>Global Connect</b> turned on <span>(URL + token)</span></li>
+        <li>An <b>xAI API key</b> <span>(conversations are billed by xAI)</span></li>
+        <li>2.4 GHz WiFi and a USB power supply</li>
+        <li>About 30 minutes <span>with the guide</span></li>
+      </ul>
+    </div>
+    <div class="touch">
+      <h2>One touch away</h2>
+      <table>
+        <tr><td>Say “Hey Grok”</td><td>Talk to Grok, then back to glucose</td></tr>
+        <tr><td>Tap the microphone</td><td>The same, without the wake word</td></tr>
+        <tr><td>Tap the clock</td><td>Hear the BG and insulin out loud</td></tr>
+        <tr><td>Tap the BG</td><td>Large number, across the room</td></tr>
+        <tr><td>Tap the graph</td><td>6 h → 12 h → 24 h</td></tr>
+        <tr><td>Swipe right</td><td>Earlier hours; tap NOW to come back</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <div class="safety"><b>For educational purposes only, not supported in any way. Not a medical device.</b> Grok Bot Glucose is a hobby project, not approved by any regulator and not affiliated with or endorsed by Gluroo, xAI or Freenove. Data can be late or missing, it has no alarms, its carb, insulin and forecast figures are simple models, and Grok is an AI that can be wrong. Grok is never given the glucose number. Never dose from it, and keep your CGM and pump alerts on.</div>
+
+  <footer><span><b>Grok Bot Glucose</b></span><span>Guide · warnings and limitations · source code · non-commercial voice and wake word</span></footer>
+</main>
+</body>
+</html>

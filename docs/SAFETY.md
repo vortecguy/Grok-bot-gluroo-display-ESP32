@@ -1,83 +1,161 @@
 # Warnings and limitations
 
-Please read this before you rely on Gluroo Display for anything.
+Please read this before you rely on Grok Bot Glucose for anything.
+
+## For educational purposes only
+
+Grok Bot Glucose is a personal hobby project, shared so others can learn from it. It is not a product and is
+**not supported in any way**: no help, fixes, updates or warranty. It is offered free and **as is, without warranty
+of any kind** (see [LICENSE](../LICENSE)). Use it at your own risk.
 
 ## It is not a medical device
 
-- Gluroo Display is a hobby project, offered free and **as is, without warranty of any kind** (see [LICENSE](../LICENSE)).
 - It is **not approved or cleared** by the FDA or any other regulator.
-- It is **not affiliated with or endorsed by** Gluroo, Freenove, Dexcom, Abbott, Tandem, Insulet, Medtronic or any other company.
-- **Never make treatment decisions from it.** Dosing, correcting and eating decisions belong to the CGM, the pump and their apps, and to the care plan from your diabetes team.
-- **It is not a replacement for any alarm.** Keep CGM and pump alerts turned on, and keep them on the devices that make sound.
+- It is **not affiliated with or endorsed by** Gluroo, xAI, X, Freenove, Dexcom, Abbott, Tandem, Insulet, Medtronic,
+  Tuya, Smart Life, Google, Amazon or any other company.
+- **Never make treatment decisions from it.** Dosing, correcting and eating decisions belong to the CGM, the pump and
+  their apps, and to the care plan from your diabetes team.
+- **It is not a replacement for any alarm.** Keep CGM and pump alerts turned on, and keep them on the devices that
+  make sound.
 
-## It has no alarms
+## It has no glucose alarms
 
-The display shows; it does not alert. It gives **no warning** for lows, highs or lost data. It only speaks when someone taps the clock. If nobody is looking at it, it does nothing.
+The screen shows; it does not alert. It gives **no warning** for lows, highs or lost data. It speaks glucose only
+when someone taps the clock or asks Grok. If nobody is looking at it or talking to it, it does nothing about
+glucose.
 
-Sound alerts are planned (the urgent low and urgent high settings are reserved for them). Even then, treat them as an extra, never as the alarm someone depends on.
+Grok's timers and reminders are conveniences for cooking and chores. Don't use them for medication, a low
+treatment re-check or anything else where a missed alert matters: they live in a device that can lose power, WiFi
+or its connection to xAI without telling anyone.
+
+## Grok is an AI in the cloud
+
+Grok runs on xAI's servers. It can mishear you, misunderstand you, be wrong or make things up, and it can't answer
+at all when the internet or xAI is down.
+
+- **Grok is never given the glucose number.** When you ask how your glucose is doing, the device tells Grok only
+  whether the latest reading is current or old, whether it is in, above or below your target range, the trend,
+  how many minutes old it is, the insulin on board and the carbs logged in the last 3 hours. This is on purpose:
+  a language model can garble a number while sounding sure of it.
+- **The number is read out only by the device's own recorded voice**, straight from the data, with the same age
+  rules as the screen. When you ask Grok for your number, it asks the device to play that read-out.
+- **If Grok itself ever says a glucose number, it did not come from the data.** Grok might repeat a number it heard
+  someone say in the room, or guess. Look at the screen or the CGM app instead.
+- Grok is told to give no insulin, dosing or treatment advice and to send you to your CGM app or care team for
+  anything urgent. It could still say something that sounds like advice. Don't act on it.
+- Grok can be slow to answer, and a conversation can drop. It is not a way to get help in an emergency. Call your
+  local emergency number instead.
 
 ## Speech
 
-Tapping the clock reads out the same data the screen shows, with the same delays. A spoken number is no fresher than the screen. The display says when a reading is old, and it does not read out a value more than an hour old. The voice clips were made with a speech synthesiser and each one was checked automatically by speech recognition. A clip could still sound unclear, so if a number sounds wrong, look at the screen and at the CGM app.
+Tapping the clock, or asking Grok for your number, reads out the same data the screen shows, with the same delays.
+A spoken number is no fresher than the screen. The device says when a reading is old, and it does not read out a
+value more than an hour old. The voice clips were made with a speech synthesiser and each one was checked
+automatically by speech recognition. A clip could still sound unclear, so if a number sounds wrong, look at the
+screen and at the CGM app.
 
-"Hey Gluroo" can fail to hear you, especially with background noise, and can occasionally answer something that only sounds like it. It is a convenience, not a way to get help.
+"Hey Grok" can fail to hear you, especially with background noise, and can occasionally answer something that only
+sounds like it. With several Grok Bots in earshot, the one that heard you best answers; now and then that may be
+one in another room.
 
 ## The data can be late, missing or wrong
 
 The data passes through several links before it reaches the screen:
 
 ```
-sensor → pump or phone app → phone → Gluroo's cloud → your WiFi → the display
+sensor → pump or phone app → phone → Gluroo's cloud → your WiFi → the device
 ```
 
 Any of these can stop or slow down:
 
-- **Phone out of range or offline.** No new readings reach Gluroo until the phone is back in range of the sensor or pump. Gluroo does not always fill in what was missed.
-- **Gluroo re-posts.** While it has no new readings, Gluroo keeps re-publishing the last value with a fresh timestamp. The display recognises this pattern (a reading equal to the previous one, more than 7½ minutes later) and ignores those entries. It is a rule of thumb: an unusual pattern could get past it. Rarely, a genuine reading that happens to repeat the previous value after a missed reading is treated as a re-post, which makes the data look older, never newer.
-- **Pump data arrives in batches.** Boluses and basal rates often reach Gluroo 30 to 80 minutes late. The graph and the insulin figures can be missing recent doses. The basal rate shows its age when it is more than 15 minutes old.
-- **IOB has no timestamp.** Gluroo's insulin-on-board figure carries no time. The display grays it out if it could not refresh it for 10 minutes, but it cannot know how old Gluroo's own figure was.
-- **The display's internet or WiFi can fail.** It keeps showing the last data it had, marked with its age. A small orange dot shows that the last fetch failed.
-- **Sensor values can be wrong.** CGM readings can differ from fingersticks, especially during warm-up, compression or fast changes. The display shows what the sensor reported.
+- **Phone out of range or offline.** No new readings reach Gluroo until the phone is back in range of the sensor or
+  pump. Gluroo does not always fill in what was missed.
+- **Gluroo re-posts.** While it has no new readings, Gluroo keeps re-publishing the last value with a fresh
+  timestamp. The device recognises this pattern (a reading equal to the previous one, more than 7½ minutes later)
+  and ignores those entries. It is a rule of thumb: an unusual pattern could get past it. Rarely, a genuine reading
+  that happens to repeat the previous value after a missed reading is treated as a re-post, which makes the data
+  look older, never newer.
+- **Pump data arrives in batches.** Boluses and basal rates often reach Gluroo 30 to 80 minutes late. The graph and
+  the insulin figures can be missing recent doses. The basal rate shows its age when it is more than 15 minutes old.
+- **IOB has no timestamp.** Gluroo's insulin-on-board figure carries no time. The device grays it out if it could
+  not refresh it for 10 minutes, but it cannot know how old Gluroo's own figure was.
+- **Glucose fetches pause during a conversation with Grok**, so the two don't compete for memory and the network.
+  They catch up as soon as the conversation ends. The BG on Grok's screen can therefore be a few minutes older than
+  usual during a long conversation; its age is always shown under it.
+- **The device's internet or WiFi can fail.** It keeps showing the last data it had, marked with its age. A small
+  orange dot shows that the last fetch failed.
+- **Sensor values can be wrong.** CGM readings can differ from fingersticks, especially during warm-up, compression
+  or fast changes. The device shows what the sensor reported.
 
-The display marks old data in stages (orange age at 10 minutes, crossed out with **NO NEW BG** at 15, hidden at 60). **Always check the age before you read the number.**
+The device marks old data in stages (orange age at 10 minutes, crossed out with **NO NEW BG** at 15, hidden at 60).
+The small BG on Grok's screen follows the same stages. **Always check the age before you read the number.**
 
 ## Its own figures are rough models
 
-Active carbs (AC), the carb and insulin curves, the hot-pink gap, the **forecast line** and the **estimated BG** are calculated by the display, not by Gluroo or the pump:
+Active carbs (AC), the carb and insulin curves, the hot-pink gap, the **forecast line** and the **estimated BG** are
+calculated by the device, not by Gluroo or the pump:
 
 - Every meal is assumed to absorb on the same curve, whatever it was.
 - The insulin curve is a generic shape from the action time and peak you enter.
-- They rely on the settings you enter (correction factor, carb ratio, basal schedule). Wrong settings give wrong figures.
-- The forecast and the estimate ignore the current trend, exercise, illness, stress, hormones, alcohol, site problems and everything else that changes BG.
-- **The forecast depends 100% on logged carbs.** Carbs you eat but don't log (snacks, drinks, low treatments) are invisible to it, so it sees only the insulin and **shows a false downward trend every time**, with an "est." just as low. Carbs logged but not eaten show a false rise. If carbs aren't logged reliably, turn the forecast off.
-- The forecast only counts the boluses and carbs Gluroo has received. Pump data often arrives late, so a recent bolus can be missing and the line will run too high.
+- They rely on the settings you enter (correction factor, carb ratio, basal schedule). Wrong settings give wrong
+  figures.
+- The forecast and the estimate ignore the current trend, exercise, illness, stress, hormones, alcohol, site
+  problems and everything else that changes BG.
+- **The forecast depends 100% on logged carbs.** Carbs you eat but don't log (snacks, drinks, low treatments) are
+  invisible to it, so it sees only the insulin and **shows a false downward trend every time**, with an "est." just
+  as low. Carbs logged but not eaten show a false rise. If carbs aren't logged reliably, turn the forecast off.
+- The forecast only counts the boluses and carbs Gluroo has received. Pump data often arrives late, so a recent
+  bolus can be missing and the line will run too high.
 - A forecast is not a reading. It can look like data, but nothing in it was measured.
 - They differ from Gluroo's and the pump's own numbers, sometimes a lot.
 
-Use them to understand timing, such as why a pre-bolus helps, not to choose a dose.
+Use them to understand timing, such as why a pre-bolus helps, not to choose a dose. Grok is not given the forecast
+or the estimate.
 
 ## Other limitations
 
-- **Time.** The clock and hour labels come from the internet. Ages are measured in UTC, so a wrong time zone changes the clock but not the ages.
+- **Time.** The clock and hour labels come from the internet. Ages are measured in UTC, so a wrong time zone changes
+  the clock but not the ages.
 - **Units.** mmol/L is supported for display only. Targets are entered in mg/dL.
 - **WiFi.** 2.4 GHz only. Networks with a sign-in page (hotels, some offices) do not work.
 - **Looking back** depends on Gluroo keeping the history and answering in time. A window that fails to load says so.
-- **Touch.** A missed touch can't change any data. At worst it changes the view.
-- **Hardware.** It has been tested on one Freenove FNK0104N. Other boards, even other FNK0104 variants, are not supported.
+- **Touch.** A missed touch can't change any data. At worst it changes the view or starts or ends a conversation.
+- **Hardware.** It has been tested on one Freenove FNK0104N. Other boards, even other FNK0104 variants, are not
+  supported.
 
 ## Security and privacy
 
-- The Gluroo URL and access token give read access to the person's data. Treat them like a password.
-- They are stored unencrypted in the display's flash memory. Anyone with the device and a USB cable can read them. Wipe the device (flash something else) before giving it away.
-- **The settings page has no password.** Anyone on the same WiFi can open it and change the settings. They cannot read the saved token, but they could enter a different link. Keep the display on a network you trust.
-- The setup hotspot is protected by the password shown on the screen while it is open. Anyone who can see the screen can join it.
-- Data is fetched from Gluroo over HTTPS, with the server's certificate checked.
-- The display sends nothing anywhere except requests to Gluroo, and time requests to `pool.ntp.org` and `time.google.com`.
-- The microphone is off unless you turn it on. When it is on, the wake word is detected on the display; no sound is recorded, kept or sent.
+**What leaves the device:**
+
+| To | What | When |
+|---|---|---|
+| Gluroo | Requests for the readings, treatments and basal rates, with your access token | About every 5 minutes, and when you look back |
+| xAI | Your voice and Grok's answer, the agent name, your town, saved facts, and the glucose summary above (never the number) | Only during a conversation, which starts with "Hey Grok", a tap, a timer, a reminder or a meeting |
+| xAI | The last conversation's transcript | Only when you ask Grok to continue it |
+| Google Calendar | A request for your calendar's secret address | Every 10 minutes, if set |
+| Tuya or Home Assistant | Your light and plug commands | When you ask Grok to control them, if set |
+| Other Grok Bots on your network | Drop-in audio, announcements and wake word claims, encrypted with your house code | When used |
+| `pool.ntp.org`, `time.google.com` | Time requests | Now and then |
+
+- **The microphone.** "Hey Grok" is recognised on the device itself. Until it is heard, sound goes straight into the
+  detector and is dropped: nothing is recorded, kept or sent. From the wake word until the conversation ends, your
+  voice is sent to xAI. The microphone icon is green while that is happening. Tap the icon on Grok's screen to
+  mute it; it then shows red with a slash.
+- **Secrets.** The Gluroo URL and token give read access to the person's data, and the xAI key can run up charges
+  on your xAI account. Treat them like passwords. They are entered on the settings page only and stored
+  unencrypted in the device's flash memory. Anyone with the device and a USB cable can read them. Wipe the device
+  (flash something else) before giving it away.
+- **The settings page has no password.** Anyone on the same WiFi can open it and change the settings. They cannot
+  read the saved token, key or other secrets, but they could enter different ones. Keep the device on a network
+  you trust.
+- The setup hotspot is protected by the password shown on the screen while it is open. Anyone who can see the
+  screen can join it.
+- Gluroo, xAI, Google, Tuya and Home Assistant over https are reached with the server's certificate checked.
+- What Grok remembers (saved facts and the last conversation) is stored on the device. "Erase what Grok remembers"
+  on the settings page deletes it. What xAI keeps of a conversation is set by xAI's own terms.
 
 ## If something looks wrong
 
 - Check the CGM or pump app. They are the reference.
-- Check the age of the reading on the display.
-- If in doubt, ignore the display.
-- Report problems on the project's GitHub issues page. Leave out tokens, URLs and personal health data.
+- Check the age of the reading on the screen.
+- If in doubt, ignore the device.

@@ -1,31 +1,43 @@
-# Grok Bot ESP32
+# Grok Bot Glucose
 
-**[Project page](https://vortecguy.github.io/Grok-bot-ESP32/)** · [Flyer and user guide (PDF)](docs/Grok-Bot-flyer.pdf) · [Download firmware](../../releases/latest) · [Flash instructions](#flash-a-release)
+[Guide](docs/GUIDE.md) · [Warnings and limitations](docs/SAFETY.md) · [Flyer (PDF)](docs/flyer.pdf) · [Download firmware](../../releases/latest) · [Flash instructions](#flash-a-release)
 
-A "Hey Grok" voice assistant on the Freenove **FNK0104N** (ESP32-S3, 3.5" 480x320 touch screen, ES8311 codec with
-microphone and speaker). Grok runs in xAI's cloud over its realtime voice API; the wake word runs on the device.
-It answers questions (with web and X search), sets cooking timers, keeps reminders, announces calendar meetings
-and controls Smart Life lights and plugs.
+One firmware for the Freenove **FNK0104N** (ESP32-S3, 3.5" 480x320 touch screen, ES8311 codec with microphone and
+speaker) that joins two hobby projects: **Gluroo Display**, a glucose screen, and **Grok Bot**, a "Hey Grok" voice
+assistant. The screen shows the glucose, carbs and insulin of the person you follow, read from Gluroo's Global
+Connect link. Say "Hey Grok" and it switches to Grok, xAI's realtime voice assistant, with the latest BG kept in a
+corner; when the conversation ends it switches back.
 
 <p>
-<img src="docs/img/10_idle.png" width="240" alt="Waiting for Hey Grok">
-<img src="docs/img/12_listening.png" width="240" alt="Listening, microphone green">
-<img src="docs/img/14_speaking_2.png" width="240" alt="Answering, with a caption">
-</p>
-<p>
-<img src="docs/img/16_timers.png" width="240" alt="Three timers, one ringing">
-<img src="docs/img/02_hotspot.png" width="240" alt="WiFi setup QR code">
-<img src="docs/img/03_sign_in.png" width="240" alt="Sign-in QR code for the settings page">
+<img src="docs/img/20_glucose_home.png" width="240" alt="The glucose screen with the microphone icon">
+<img src="docs/img/22_badge_listening.png" width="240" alt="Grok listening, with the BG in a box on the left">
+<img src="docs/img/21_grok_with_badge.png" width="240" alt="Grok answering, microphone green">
 </p>
 
-> **For educational purposes only.** Grok Bot is a personal hobby project shared so others can learn from it. It is
-> not a product and is **not supported in any way**: no help, fixes, updates or warranty. Use it at your own risk,
-> and never rely on it for medication, safety or emergency alerts. Not affiliated with or endorsed by xAI, X,
-> Freenove, Tuya, Smart Life, Google or Amazon.
+> **For educational purposes only.** Grok Bot Glucose is a personal hobby project shared so others can learn from
+> it. It is not a product and is **not supported in any way**: no help, fixes, updates or warranty. Use it at your
+> own risk. **It is not a medical device**: never make treatment decisions from it, it has no glucose alarms, and
+> its data can be late, missing or wrong. Read [the warnings and limitations](docs/SAFETY.md). Not affiliated with
+> or endorsed by Gluroo, xAI, X, Freenove, Tuya, Smart Life, Google or Amazon.
 
-Status: **0.1.0, running on the board** (December 2026).
+Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N with a made-up Nightscout server
+(`tools/glucose/fake_nightscout.py`); a full day on a real Gluroo link is still to do (see `BRIEF.md`, step 7).
 
-## Features
+## Glucose
+
+| Feature | How |
+|---|---|
+| Glucose screen | Gluroo Display's screen, unchanged: latest BG in its range colour with trend, change and age, active carbs and IOB, basal, a 6/12/24 h graph with boluses, carbs and the carb and insulin curves, an optional forecast, the large-number view, and swiping back up to 30 days. Read from Gluroo's Nightscout URL and token every ~5 minutes in a background task (`src/GlucoseFeed.*`), with Gluroo Display's schedule and re-post filter. See the [guide](docs/GUIDE.md#the-glucose-screen). |
+| Which screen | Glucose is home once a Gluroo link is set. Grok's screen comes up for a conversation, a ringing timer, an announcement or a drop-in call, and hands back 2 s after. Without a link the unit is a plain Grok Bot. |
+| BG badge | On Grok's screen, the latest BG, trend and age in a box on the left, with the same stale stages as the main screen (orange age, crossed out, `---` after an hour). |
+| Microphone icon | Left of the clock on the glucose screen: gray = "Hey Grok" armed, green = heard, red with a slash = muted. Tap it to talk to Grok. |
+| Tap the clock | Reads the BG, trend, age and IOB out loud from recorded clips (`src/Voice.*`, ADPCM in `src/voice/voice.bin`), through Grok's audio queue. Double tap shows the settings address. |
+| Asking Grok | Two tools, offered only with a link set (`src/GlucoseTools.*`). `glucose` gives Grok current or stale, the range against your targets, the trend, minutes old, IOB and carbs in the last 3 h, **and deliberately no number**. `say_glucose` plays the clip read-out, and Grok's short reply follows it. Grok is told never to say or guess a glucose value and to give no dosing advice. |
+| Memory and network | Glucose fetches pause during a conversation and catch up after. Background HTTPS (glucose, calendar, the key check) takes turns (`src/NetLock.h`), and TLS buffers live in PSRAM. |
+| Settings | One page in sections: Grok; Clock, screen and sound; Glucose (with the forecast warning); Home; Intercom. A unit that ran Gluroo Display keeps its glucose settings. |
+
+## Grok
+
 
 | Feature | How |
 |---|---|
@@ -51,7 +63,13 @@ Status: **0.1.0, running on the board** (December 2026).
 
 | Path | What |
 |---|---|
-| `src/main.cpp` | Start-up, WiFi, settings page, sign-in, touch, screen pacing |
+| `src/main.cpp` | Start-up, WiFi, settings page, sign-in, touch, which screen shows, screen pacing |
+| `src/GlucoseFeed.*` | Glucose fetch task: Gluroo Display's schedule, history for looking back, a copy published to the loop |
+| `src/GlucoseView.*`, `src/Render.*` | The glucose screen (Gluroo Display's renderer), its taps and swipes, and the BG badge |
+| `src/Gluroo.cpp`, `src/NightscoutParse.h`, `src/Glucose.h`, `src/Basal.h`, `src/Treatments.h` | Nightscout client and parsing, ranges and stale rules, the carb, insulin and forecast models |
+| `src/Voice.*`, `src/Speech.h`, `src/VoiceClips.h`, `src/Adpcm.h` | The spoken BG: sentence building, clip index, ADPCM decoding into Grok's audio queue |
+| `src/GlucoseTools.*` | Grok's `glucose` and `say_glucose` tools |
+| `src/NetLock.h` | One background HTTPS request at a time |
 | `src/Grok.*` | Realtime client: `wss://api.x.ai/v1/realtime?model=grok-voice-latest`, 16 kHz PCM both ways, server VAD, discussion-mode timers |
 | `src/Wake.*` | The only microphone reader: "Hey Grok" detector when idle, capture buffer during a conversation (dropped while the speaker plays: no echo cancelling) |
 | `src/Audio.*` | ES8311 codec: mic in, streamed speech out (1-minute PSRAM ring), chimes |
@@ -69,22 +87,26 @@ Status: **0.1.0, running on the board** (December 2026).
 | `include/RootCAs.h` | GTS Root R1/R4 + GlobalSign Root CA (api.x.ai's and Google Calendar's chain) |
 | `include/LetsEncryptCAs.h` | ISRG Root X1/X2, for Home Assistant over https |
 | `include/DigiCertCAs.h` | DigiCert Global Root G2, for Tuya's cloud |
+| `include/NightscoutCAs.h` | Amazon Root CA 1, Starfield G2, ISRG X1/X2, for Gluroo and Nightscout sites |
+| `tools/glucose/fake_nightscout.py` | A made-up Nightscout server for testing without real data |
+| `tools/voice/` | Rebuilds the voice clips |
 | `lib/` | TFLite Micro, ESP-NN, micro frontend (wake word), Nayuki qrcodegen (MIT) |
 | `tools/wake/` | Wake word training (`gen_grok.sh` + the shared microWakeWord pipeline) |
-| `test/host/` | `make -C test/host preview` renders every screen to `test/host/build/*.png` |
+| `test/host/` | `make -C test/host preview` renders Grok's screens, `combined` the mic states and badges, `glucose` the glucose screen, `speech` the spoken sentences |
 
 ## Secrets
 
-None are in this repository or the firmware. The xAI key, WiFi, Tuya Access ID/Secret, calendar address and
-Home Assistant token are entered on the device's settings page and kept in its NVS flash.
+None are in this repository or the firmware. The xAI key, WiFi, Gluroo URL and token, Tuya Access ID/Secret,
+calendar address, Home Assistant token and house code are entered on the device's settings page and kept in its
+NVS flash.
 
 ## Flash a release
 
-Each release has `GrokBot-ESP32-<version>-full.bin` (bootloader, partitions and app, flashed at 0x0) and
+Each release has `GrokBot-Glucose-<version>-full.bin` (bootloader, partitions and app, flashed at 0x0) and
 `-app.bin` (the app alone, for 0x10000, which keeps saved settings). The full image erases the saved WiFi and keys:
 
 ```sh
-esptool.py --chip esp32s3 write_flash 0x0 GrokBot-ESP32-v0.1.0-full.bin
+esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.1.0-full.bin
 ```
 
 ## Build and flash
@@ -127,6 +149,9 @@ Testing with one board: run a computer as a second device with `tools/intercom/p
   30 ms to 10 ms. A frame takes about 19 ms to draw and 13 ms to send while active (`[bench]` and `[ui]` log
   lines). The panel transfer, not the CPU, now limits the frame rate.
 - **Wake word:** detections scored 137-255 against a cutoff of 133; near misses reached 127.
+- **Glucose task stack.** Building an 18 KB `glucose::Data` on the feed task's 16 KB stack boot-looped the board;
+  it is now cleared in place, and the task uses about 3 KB. After a fetch over HTTP, about 75 KB of internal RAM
+  is free with a 61 KB largest block. HTTPS to a real Gluroo link still has to be measured.
 
 ## Still open
 
@@ -135,7 +160,9 @@ Testing with one board: run a computer as a second device with `tools/intercom/p
 - **Calendar time zones.** An event's TZID is taken to be the device's own time zone; events created in another
   zone (with a TZID rather than UTC) would be off by the difference.
 - **Development hooks** on the serial port: `t` starts a conversation, `p<text>` starts one with <text> as the
-  first message (tests the tools without speaking). Intercom: `h<code>` sets a house code until restart,
+  first message (tests the tools without speaking). Glucose: `g` shows the last fetch, `u<url>` reads from another
+  Nightscout URL until restart (such as `fake_nightscout.py`), `w` swipes back on the graph, `f` sends the frame
+  buffer for a screenshot. Intercom: `h<code>` sets a house code until restart,
   `d<name>` drops in, `a` records an announcement, `x` hangs up.
 - **Drop-in speech detection** uses a fixed level (raw RMS 200, or 3x the noise floor). Quiet speakers across a
   room may need it lower; room noise above it keeps the other side's microphone paused.
@@ -152,3 +179,11 @@ cp /opt/wake-train/grok/trained/wakeword/tflite_stream_state_internal_quant/stre
 ```
 
 The wake word training data has mixed licences, so the model is for non-commercial personal use.
+
+## Licences
+
+The code that came from Gluroo Display is MIT licensed ([LICENSE](LICENSE)). Libraries, fonts, certificates and
+platform components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), with full texts in
+[LICENSES](LICENSES); thanks are in [CREDITS.md](CREDITS.md). Two parts are for **non-commercial use only**: the
+voice clips in `src/voice/voice.bin` (made with OmniVoice, whose model is CC BY-NC 4.0) and the "Hey Grok" model
+(trained on data with mixed licences, some non-commercial). The big digits use Logisoso (SIL Open Font License 1.1).

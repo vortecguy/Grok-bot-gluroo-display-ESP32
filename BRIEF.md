@@ -162,9 +162,12 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    block 61 KB. Still to do, needing a real Gluroo link entered on the settings page: heap and stack over
    HTTPS, a full day of polling with stale and missed-poll handling, clip loudness next to Grok's voice, and
    wake arbitration with a display unit and a speaker in the same room.
-8. README, guide, flyer and SAFETY.md, with the "for educational purposes only, not supported in any way"
-   wording and the not-a-medical-device warning. The licences section lists both projects' components,
-   including the clips' non-commercial (CC BY-NC) terms.
+8. **Done.** README (glucose section first, then Grok's features), `docs/GUIDE.md` (install, the two screens,
+   touch, asking Grok about glucose, the glucose screen, old data, forecast warning, settings, troubleshooting),
+   `docs/SAFETY.md` (Gluroo Display's warnings plus Grok's: never given the number, a number Grok says is not from
+   the data, no dosing advice, what goes to xAI), `docs/flyer.html` and `flyer.pdf` (Chrome headless,
+   `--print-to-pdf`), `THIRD_PARTY_NOTICES.md`, `CREDITS.md`, `LICENSE` (Gluroo Display's MIT). The display
+   project's flyer and project page are removed from this repo. Screenshots are from the board with made-up data.
 
 ## Open questions
 
