@@ -38,6 +38,7 @@
 #include "RootCAs.h"
 #include "Touch.h"
 #include "Ui.h"
+#include "Voice.h"
 #include "Wake.h"
 
 // 16 KB for loop(): TLS for the key check and drawing share it.
@@ -511,6 +512,7 @@ void talk(const String& prompt = String()) {
     if (!config.hasKey() || keyState == KeyState::Rejected) return showNotice("Sign in first");
     if (WiFi.status() != WL_CONNECTED) return showNotice("No internet connection");
     if (intercomBusy()) return;
+    voice::stop();  // a BG read-out still playing
     grok::Session s;
     s.prompt = prompt;
     s.functions = assistant::functionsJson();
@@ -934,6 +936,7 @@ void setup() {
     assistant::begin();
     assistant::setSpeaker(alarmSpeak);
     calendar::begin();
+    Serial.printf("[voice] %s\n", voice::begin() ? "clips ready" : "clips missing: the BG read-out is off");
     glucose::begin();
     gview::begin();
     if (void* m = heap_caps_malloc(sizeof(glucose::Data), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) glu = new (m) glucose::Data();
@@ -1038,8 +1041,10 @@ void loop() {
     }
 
     handleTouch();
-    if (gview::poll() == gview::Action::SpeakBg && showingGlucose) {
-        Serial.println("[voice] clock tapped: BG read-out not wired up yet");
+    // A tap on the clock reads out the BG and IOB from the recorded clips; another tap while it speaks stops it.
+    if (gview::poll() == gview::Action::SpeakBg && showingGlucose && glu) {
+        if (voice::speaking()) voice::stop();
+        else if (!voice::sayGlucose(*glu)) Serial.println("[voice] not now: the speaker is busy, or the volume is 0");
     }
     applyBrightness();
     assistant::loop();

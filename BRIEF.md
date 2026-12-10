@@ -142,7 +142,11 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    conversation and goes back. Looking back is fetched by the feed task (`glucose::requestHistory`). Night
    brightness applies everywhere; Grok's screen never goes below 20 % at night. `make -C test/host combined`
    renders the mic states and the badge cases. Clock tap: logged only until step 5.
-5. Clips through Grok's audio driver; tapping the clock speaks.
+5. **Done, not yet heard on hardware.** `src/Voice.*` decodes the clips into Grok's audio queue (`audio::play`,
+   80 ms lead-in for the amplifier, gluroo-display's word and sentence gaps). Tapping the clock speaks; tapping it
+   again while it speaks stops it; asking Grok or a conversation starting stops it too. `voice::facts()` and
+   `voice::sayGlucose()` are what step 6's tools call. Check on the board: clip loudness next to Grok's voice at
+   the same volume setting.
 6. The `glucose` and `say_glucose` tools for Grok.
 7. Test with a display unit, a speaker and `tools/intercom/peer.py`. Run a full day with real Gluroo data and
    watch heap, stale handling and missed polls.
