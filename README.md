@@ -151,7 +151,10 @@ Testing with one board: run a computer as a second device with `tools/intercom/p
 - **Wake word:** detections scored 137-255 against a cutoff of 133; near misses reached 127.
 - **Glucose task stack.** Building an 18 KB `glucose::Data` on the feed task's 16 KB stack boot-looped the board;
   it is now cleared in place, and the task uses about 3 KB. After a fetch over HTTP, about 75 KB of internal RAM
-  is free with a 61 KB largest block. HTTPS to a real Gluroo link still has to be measured.
+  is free with a 61 KB largest block; over HTTPS to Gluroo, about 73 KB with a 53 KB largest block.
+- **Parsing JSON straight from a TLS stream failed** on Gluroo's 40 KB answers ("unexpected answer from Gluroo",
+  ArduinoJson `IncompleteInput`), and waiting longer made the stream's busy loop trip the idle task's watchdog.
+  `gluroo::readBody` now reads the whole answer into PSRAM, sleeping 5 ms when nothing is waiting, then parses.
 
 ## Still open
 

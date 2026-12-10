@@ -159,8 +159,9 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    overflowed its stack by building an 18 KB `Data` on it (now cleared in place; 12.8 KB of 16 KB unused over
    HTTP), the `glucose` tool said "none" before the first fetch (now "loading"), and the boot logged an NVS
    error looking for the old settings (now asked quietly). Internal RAM after a fetch: about 75 KB free, largest
-   block 61 KB. Still to do, needing a real Gluroo link entered on the settings page: heap and stack over
-   HTTPS, a full day of polling with stale and missed-poll handling, clip loudness next to Grok's voice, and
+   block 61 KB. On the real Gluroo link over HTTPS: "unexpected answer from Gluroo" until answers were read into
+   PSRAM before parsing (`gluroo::readBody`); then 137 readings, about 73 KB internal RAM free, largest block
+   53 KB, 11 KB of the task's stack unused. Still to do: a full day of polling with stale and missed-poll handling, clip loudness next to Grok's voice, and
    wake arbitration with a display unit and a speaker in the same room.
 8. **Done.** README (glucose section first, then Grok's features), `docs/GUIDE.md` (install, the two screens,
    touch, asking Grok about glucose, the glucose screen, old data, forecast warning, settings, troubleshooting),

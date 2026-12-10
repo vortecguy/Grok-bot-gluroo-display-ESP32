@@ -1,3 +1,5 @@
+#include <esp_heap_caps.h>
+#include <algorithm>
 #include "Gluroo.h"
 
 #include <ArduinoJson.h>
@@ -65,6 +67,54 @@ String sha1Hex(const String& s) {
     return String(hex);
 }
 
+// Reads the whole answer into PSRAM, then parses it. Parsing straight from a TLS stream failed: the stream's
+// read timeout is 1 s whatever the socket's is, Gluroo's answers can pause longer than that between TLS
+// records, and the wait is a busy loop that starved the idle task. Here a pause sleeps, up to 15 s.
+Result readBody(HTTPClient& http, const String& path, JsonDocument& filter, JsonDocument& doc) {
+    constexpr size_t MAX_BODY = 1024 * 1024;
+    constexpr uint32_t STALL_MS = 15000;
+    const int length = http.getSize();  // -1 when the server doesn't say: read until it closes
+    const size_t cap = length > 0 ? std::min((size_t)length, MAX_BODY) : MAX_BODY;
+    uint8_t* buf = (uint8_t*)heap_caps_malloc(cap + 1, MALLOC_CAP_SPIRAM);
+    if (!buf) return Result::ServerError;
+    WiFiClient* s = http.getStreamPtr();
+    size_t got = 0;
+    const uint32_t start = millis();
+    uint32_t last = start, longest = 0;
+    while (s && got < cap) {
+        const int a = s->available();
+        if (a > 0) {
+            const int n = s->read(buf + got, std::min((size_t)a, cap - got));
+            if (n > 0) {
+                longest = std::max<uint32_t>(longest, millis() - last);
+                last = millis();
+                got += n;
+                continue;
+            }
+        }
+        if (!s->connected()) break;
+        if (millis() - last > STALL_MS) break;
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    const String name = path.substring(0, path.indexOf('?'));
+    Result r = Result::Ok;
+    if (length > 0 && got < (size_t)length) {
+        Serial.printf("[gluroo] %s: %u of %d bytes, then nothing for %u ms\n", name.c_str(), (unsigned)got, length,
+                      (unsigned)(millis() - last));
+        r = Result::ServerError;
+    } else {
+        const DeserializationError e = deserializeJson(doc, (const char*)buf, got, DeserializationOption::Filter(filter));
+        if (e) {  // says why, without the link, the token or any data
+            Serial.printf("[gluroo] %s: %s after %u bytes\n", name.c_str(), e.c_str(), (unsigned)got);
+            r = Result::ServerError;
+        }
+    }
+    Serial.printf("[gluroo] %s: %u bytes in %u ms, longest pause %u ms\n", name.c_str(), (unsigned)got,
+                  (unsigned)(millis() - start), (unsigned)longest);
+    heap_caps_free(buf);
+    return r;
+}
+
 // GETs `path` and parses the JSON array straight from the connection through `filter`.
 Result getJson(const Config& c, const String& path, JsonDocument& filter, JsonDocument& doc) {
     httpStatus = 0;
@@ -96,8 +146,8 @@ Result getJson(const Config& c, const String& path, JsonDocument& filter, JsonDo
         r = Result::BadToken;
     } else if (status != 200) {
         r = Result::ServerError;
-    } else if (deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) {
-        r = Result::ServerError;
+    } else {
+        r = readBody(http, path, filter, doc);
     }
     http.end();
     return r;
