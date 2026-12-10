@@ -124,7 +124,11 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    added and compiling next to Grok's; settings structs merged (glucose keys in the `grokbot` namespace, read once
    from the old `gluroo` namespace on a unit that ran gluroo-display). Gluroo certificates in
    `include/NightscoutCAs.h`; `make -C test/host speech` renders the spoken answers.
-2. Merge `Config` and the settings page.
+2. **Done.** One settings page in sections: Grok; Clock, screen and sound (volume, day and night brightness,
+   time zone, 24 h, flip); Glucose (with the forecast warning box); Home (calendar, Smart Life, Home Assistant);
+   Intercom. The Gluroo token follows Grok's secret rules: never shown, blank keeps it, `-` removes it. Saving sets
+   `glucoseSettingsChanged` and, when the URL or token changed, `glucoseSourceChanged`. Step 3 must act on them
+   (parse the basal schedule, clear old data, fetch now), and step 4 applies night brightness.
 3. Gluroo polling in the main loop, with the pause during conversations. Check heap.
 4. Screen switching between Render and Ui; the mic icon on the glucose screen; touch routing; the BG badge on
    Grok's screen.

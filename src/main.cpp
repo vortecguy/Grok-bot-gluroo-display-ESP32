@@ -63,7 +63,7 @@ bool forceFull = true;
 
 // ---- Settings page ---------------------------------------------------------------------------------------------
 WiFiManagerParameter pIntro(
-    "<p><b>Sign in to Grok:</b> open <a href='https://console.x.ai' target='_blank'>console.x.ai</a>, go to "
+    "<h3>Grok</h3><p><b>Sign in to Grok:</b> open <a href='https://console.x.ai' target='_blank'>console.x.ai</a>, go to "
     "<i>API Keys</i>, create a key and paste it below. It is kept on this device only and sent only to "
     "api.x.ai. Usage is billed to that xAI account.</p>");
 WiFiManagerParameter pKey("key", "xAI API key", "", 160, "type='password' placeholder='leave blank to keep the saved key'");
@@ -76,15 +76,50 @@ WiFiManagerParameter pWake("wake", "Listen for \"Hey Grok\" (1 = yes; heard on t
 WiFiManagerParameter pChimes("chimes", "Tones when listening starts and ends (1 = yes)", "", 1);
 WiFiManagerParameter pCaptions("captions", "Show what Grok says on the screen (1 = yes)", "", 1);
 WiFiManagerParameter pSearch("search", "Let Grok search the web and X (1 = yes)", "", 1);
-WiFiManagerParameter pVol("vol", "Speaker volume %", "", 3);
-WiFiManagerParameter pBright("bright", "Brightness %", "", 3);
+WiFiManagerParameter pScreenHead("<hr><h3>Clock, screen and sound</h3>");
+WiFiManagerParameter pVol("vol", "Speaker volume % (Grok, and the BG read out when you tap the clock)", "", 3);
+WiFiManagerParameter pBright("bright", "Brightness % (day)", "", 3);
+WiFiManagerParameter pNight("nbright", "Brightness % at night (0 = off)", "", 3);
+WiFiManagerParameter pNStart("nstart", "Night starts at hour (0-23)", "", 2);
+WiFiManagerParameter pNEnd("nend", "Night ends at hour (same as start = no dimming)", "", 2);
 WiFiManagerParameter pLocation("loc", "Your town and state or country, e.g. Dallas, Texas (for weather and local questions)", "", 60);
 WiFiManagerParameter pForget("forget", "Erase what Grok remembers (saved facts and the last conversation): type 1", "", 1);
 WiFiManagerParameter pTz("tz", "Time zone (POSIX). US Central = CST6CDT,M3.2.0,M11.1.0; Eastern = EST5EDT,M3.2.0,M11.1.0", "", 63);
 WiFiManagerParameter pH24("h24", "24-hour clock (1 = yes)", "", 1);
 WiFiManagerParameter pFlip("flip", "Turn the picture upside down (1 = yes)", "", 1);
+WiFiManagerParameter pGlIntro(
+    "<hr><h3>Glucose</h3><p>Gluroo app &rarr; Settings &rarr; Global Connect &rarr; Nightscout: copy the URL and the "
+    "access token. With no URL the glucose screen is off and Grok's own screen shows when idle. <b>Not a medical "
+    "device:</b> never use it for treatment decisions or as your only alert.</p>");
+WiFiManagerParameter pUrl("url", "Gluroo URL (https://....ns.gluroo.com)", "", 199);
+WiFiManagerParameter pToken("token", "Access token (blank keeps the saved one; - removes it)", "", 120,
+                            "type='password'");
+WiFiManagerParameter pMmol("mmol", "Show mmol/L (1 = yes, 0 = mg/dL)", "", 1);
+WiFiManagerParameter pLow("low", "Low target (mg/dL)", "", 4);
+WiFiManagerParameter pHigh("high", "High target (mg/dL)", "", 4);
+WiFiManagerParameter pUlow("ulow", "Urgent low (mg/dL, red)", "", 4);
+WiFiManagerParameter pUhigh("uhigh", "Urgent high (mg/dL, red)", "", 4);
+WiFiManagerParameter pStale("stale", "Show BG as stale (NO NEW BG) after this many minutes", "", 2);
+WiFiManagerParameter pTreat("treat", "Show boluses, carbs and IOB (1 = yes)", "", 1);
+WiFiManagerParameter pIob("iob", "Insulin action time for IOB (minutes)", "", 4);
+WiFiManagerParameter pIsf("isf", "Correction factor, mg/dL per unit (for the estimated BG; 0 = hide it)", "", 4);
+WiFiManagerParameter pCr("cr", "Carb ratio, grams per unit", "", 4);
+WiFiManagerParameter pCarbMin("cabs", "Carb absorption time (minutes; absorption peaks at 40% of it)", "", 4);
+WiFiManagerParameter pCPeak("cpeak", "Carbs absorb fastest at (minutes after eating)", "", 4);
+WiFiManagerParameter pIDia("idia", "Insulin bell on the graph: action time (minutes)", "", 4);
+WiFiManagerParameter pIPeak("ipeak", "Insulin bell: peak (minutes)", "", 4);
+WiFiManagerParameter pSched("sched", "Scheduled basal, local time (e.g. 0:00=2.2,6:30=1.8,12:00=2.2)", "", 95);
+WiFiManagerParameter pFuture("future", "Graph shows the next 2 hours of carbs and insulin (1 = yes)", "", 1);
+WiFiManagerParameter pForecastWarn(
+    "<p style='border:2px solid #c00;background:#fee;color:#600;padding:6px'><b>&#9888; Forecast warning:</b> the "
+    "forecast depends 100% on every carb you eat being logged in Gluroo. Carbs eaten but not logged (snacks, drinks, "
+    "low treatments) are invisible to it, so it shows a <b>false downward trend every time</b>, and est. is just as "
+    "low. If you don't log carbs reliably, set this to 0.</p>");
+WiFiManagerParameter pForecast("forecast", "Forecast BG line over the next 2 hours from carbs minus insulin (1 = yes)", "",
+                               1);
+WiFiManagerParameter pHistIdle("histidle", "After swiping back to older data, return to now after (seconds)", "", 4);
 WiFiManagerParameter pCalIntro(
-    "<hr><p><b>Calendar:</b> in Google Calendar on a computer, open Settings, pick the calendar under "
+    "<hr><h3>Home</h3><p><b>Calendar:</b> in Google Calendar on a computer, open Settings, pick the calendar under "
     "<i>Settings for my calendars</i>, and copy <i>Secret address in iCal format</i>. Grok Bot reads it every "
     "10 minutes and announces meetings before they start.</p>");
 WiFiManagerParameter pCal("cal", "Calendar secret iCal address (blank keeps the saved one; - removes it)", "", 300,
@@ -107,13 +142,18 @@ WiFiManagerParameter pHaUrl("haurl", "Home Assistant address, e.g. http://homeas
 WiFiManagerParameter pHaToken("hatok", "Home Assistant access token (blank keeps the saved one; - removes it)", "",
                               300, "type='password'");
 WiFiManagerParameter pIcIntro(
-    "<hr><p><b>Drop-in and announcements:</b> give each Grok Bot in your home a name and the same house code (any "
+    "<hr><h3>Intercom</h3><p><b>Drop-in and announcements:</b> give each Grok Bot in your home a name and the same house code (any "
     "phrase you like, the longer the better). Only devices with that code can drop in or announce; everything stays "
     "on your network and is encrypted with it.</p>");
 WiFiManagerParameter pDevName("devname", "This device's name, e.g. Kitchen", "", 24);
 WiFiManagerParameter pHouse("house", "House code (blank keeps the saved one; - removes it and turns drop-in off)", "",
                             64, "type='password'");
 WiFiManagerParameter pDropIn("dropin", "Let the others drop in on this device (1 = yes)", "", 1);
+
+int clampInt(const char* s, int lo, int hi, int fallback);
+// Set when the glucose settings are saved, for the glucose fetch to pick up; source: the URL or token changed, so
+// what was fetched before no longer applies.
+bool glucoseSettingsChanged = false, glucoseSourceChanged = false;
 
 void setNum(WiFiManagerParameter& p, int v) {
     char b[8];
@@ -149,6 +189,70 @@ void fillParams() {
     pDevName.setValue(config.deviceName.c_str(), pDevName.getValueLength());
     pHouse.setValue("", pHouse.getValueLength());
     setNum(pDropIn, config.allowDropIn);
+    setNum(pNight, config.nightBrightness);
+    setNum(pNStart, config.nightStart);
+    setNum(pNEnd, config.nightEnd);
+    pUrl.setValue(config.url.c_str(), pUrl.getValueLength());
+    pToken.setValue("", pToken.getValueLength());
+    setNum(pMmol, config.units == Units::MmolL);
+    setNum(pLow, config.limits.low);
+    setNum(pHigh, config.limits.high);
+    setNum(pUlow, config.limits.urgentLow);
+    setNum(pUhigh, config.limits.urgentHigh);
+    setNum(pStale, config.staleMinutes);
+    setNum(pTreat, config.treatments);
+    setNum(pIob, config.iobMinutes);
+    setNum(pIsf, config.isf);
+    setNum(pCr, config.carbRatio);
+    setNum(pCarbMin, config.carbMinutes);
+    setNum(pCPeak, config.carbPeakMin);
+    setNum(pIDia, config.insulinDiaMin);
+    setNum(pIPeak, config.insulinPeakMin);
+    pSched.setValue(config.basalSchedule.c_str(), pSched.getValueLength());
+    setNum(pFuture, config.futureStrip);
+    setNum(pForecast, config.forecast);
+    setNum(pHistIdle, config.historyIdleSec);
+}
+
+// The glucose half of the settings page. True when the data source changed (what was fetched no longer applies).
+bool saveGlucoseParams() {
+    String url = pUrl.getValue();
+    url.trim();
+    bool changed = url != config.url;
+    config.url = url;
+    String token = pToken.getValue();
+    token.trim();
+    if (token == "-") {
+        changed = changed || config.token.length();
+        config.token = "";
+    } else if (token.length()) {
+        changed = true;
+        config.token = token;
+    }
+    config.units = clampInt(pMmol.getValue(), 0, 1, config.units == Units::MmolL) ? Units::MmolL : Units::MgDl;
+    config.limits.low = clampInt(pLow.getValue(), 40, 200, config.limits.low);
+    config.limits.high = clampInt(pHigh.getValue(), 80, 400, config.limits.high);
+    config.limits.urgentLow = clampInt(pUlow.getValue(), 40, 100, config.limits.urgentLow);
+    config.limits.urgentHigh = clampInt(pUhigh.getValue(), 150, 401, config.limits.urgentHigh);
+    config.staleMinutes = clampInt(pStale.getValue(), 6, 60, config.staleMinutes);
+    config.treatments = clampInt(pTreat.getValue(), 0, 1, config.treatments);
+    config.iobMinutes = clampInt(pIob.getValue(), 120, 480, config.iobMinutes);
+    config.isf = clampInt(pIsf.getValue(), 0, 400, config.isf);
+    config.carbRatio = clampInt(pCr.getValue(), 1, 150, config.carbRatio);
+    config.carbMinutes = clampInt(pCarbMin.getValue(), 60, 480, config.carbMinutes);
+    config.carbPeakMin = clampInt(pCPeak.getValue(), 15, config.carbMinutes * 2 / 5, config.carbPeakMin);
+    config.insulinDiaMin = clampInt(pIDia.getValue(), 120, 480, config.insulinDiaMin);
+    config.insulinPeakMin = clampInt(pIPeak.getValue(), 30, config.insulinDiaMin * 2 / 5, config.insulinPeakMin);
+    String sched = pSched.getValue();
+    sched.trim();
+    if (sched.length()) config.basalSchedule = sched;
+    config.futureStrip = clampInt(pFuture.getValue(), 0, 1, config.futureStrip);
+    config.forecast = clampInt(pForecast.getValue(), 0, 1, config.forecast);
+    config.historyIdleSec = clampInt(pHistIdle.getValue(), 10, 3600, config.historyIdleSec);
+    config.nightBrightness = clampInt(pNight.getValue(), 0, 100, config.nightBrightness);
+    config.nightStart = clampInt(pNStart.getValue(), 0, 23, config.nightStart);
+    config.nightEnd = clampInt(pNEnd.getValue(), 0, 23, config.nightEnd);
+    return changed;
 }
 
 // This device's name for drop-in: the one set, or "Grok Bot" and the end of its MAC address.
@@ -285,6 +389,8 @@ void onSaveParams() {
     if (house == "-") config.houseCode = "";
     else if (house.length()) config.houseCode = house;
     config.allowDropIn = clampInt(pDropIn.getValue(), 0, 1, config.allowDropIn);
+    if (saveGlucoseParams()) glucoseSourceChanged = true;
+    glucoseSettingsChanged = true;
     config.save();
     applyIntercom();
     calendar::setUrl(config.calendarUrl);
@@ -720,10 +826,14 @@ void setup() {
     WiFi.setHostname(hostName().c_str());  // shown in the router's list of devices
     WiFi.setSleep(false);  // modem sleep adds latency to streamed audio
     fillParams();
-    for (WiFiManagerParameter* p : {&pIntro, &pKey, &pSignOut, &pName, &pVoice, &pPersona, &pFollow, &pWake, &pChimes,
-                                    &pCaptions, &pSearch, &pVol, &pBright, &pLocation, &pForget, &pTz, &pH24, &pFlip, &pCalIntro, &pCal,
-                                    &pLead, &pTuyaIntro, &pTuyaDc, &pTuyaId, &pTuyaSecret, &pHaIntro, &pHaUrl,
-                                    &pHaToken, &pIcIntro, &pDevName, &pHouse, &pDropIn}) {
+    for (WiFiManagerParameter* p :
+         {&pIntro, &pKey, &pSignOut, &pName, &pVoice, &pPersona, &pFollow, &pWake, &pChimes, &pCaptions, &pSearch,
+          &pLocation, &pForget,
+          &pScreenHead, &pVol, &pBright, &pNight, &pNStart, &pNEnd, &pTz, &pH24, &pFlip,
+          &pGlIntro, &pUrl, &pToken, &pMmol, &pLow, &pHigh, &pUlow, &pUhigh, &pStale, &pTreat, &pIob, &pIsf, &pCr,
+          &pCarbMin, &pCPeak, &pIDia, &pIPeak, &pSched, &pFuture, &pForecastWarn, &pForecast, &pHistIdle,
+          &pCalIntro, &pCal, &pLead, &pTuyaIntro, &pTuyaDc, &pTuyaId, &pTuyaSecret, &pHaIntro, &pHaUrl, &pHaToken,
+          &pIcIntro, &pDevName, &pHouse, &pDropIn}) {
         wm.addParameter(p);
     }
     const char* menu[] = {"param", "wifi", "info", "restart"};
