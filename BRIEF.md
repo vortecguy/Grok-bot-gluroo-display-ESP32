@@ -41,6 +41,7 @@ only, below), and gluroo-display's `Audio.*`. Its clip player gets ported onto G
 |---|---|
 | Idle | The glucose screen (Render), with Grok's mic icon in place of gluroo-display's |
 | "Hey Grok" heard, or tap the mic icon | Grok's conversation screen (Ui) until the conversation ends, then back to glucose |
+| "Hey Grok" heard, but another unit heard it better | Nothing: the glucose screen stays (`intercom::wakeClaim()` is Lost) |
 | Timer ringing, announcement, drop-in, meeting alert | Grok's screen while it lasts |
 | Not signed in to xAI | Glucose screen still works; a small notice where the mic icon goes |
 | No Gluroo link set | Grok's idle screen, as now |
