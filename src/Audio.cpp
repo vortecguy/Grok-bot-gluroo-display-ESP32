@@ -62,6 +62,7 @@ std::atomic<bool> musicFlushReq{false};
 int16_t* micBus = nullptr;   // one read of bus-rate frames (PSRAM)
 int16_t* micWork = nullptr;  // per channel: 2*HB_SPAN samples carried over, then the new ones (PSRAM)
 volatile uint32_t soundMs = 0;
+volatile uint32_t musicMs = 0;  // millis() when music last went to the speaker
 volatile uint8_t outLevel = 0;
 
 // DAC volume (register 0x32, 0.5 dB steps, 0xBF = 0 dB): 100% is 0 dB, each percent 0.3 dB less (1% = -30 dB).
@@ -106,6 +107,9 @@ bool codecInit() {
     write(0x14, 0x1A);  // analog microphone in, PGA on
     write(0x16, 0x07);  // microphone gain 42 dB
     write(0x17, 0x00);  // ADC muted until the microphone is turned on
+    // Serial out carries the ADC on the left and the DAC's own output on the right (Espressif's "internal
+    // reference signal (ADCL + DACR)", esp_codec_dev): the echo canceller's reference, sampled in the same frame.
+    write(0x44, 0x58);
     return true;
 }
 
@@ -145,6 +149,7 @@ bool playMusicChunk(int16_t* st) {
         writeSilence(50);
     }
     musicOnly = true;
+    musicMs = millis();
     size_t done;
     i2s_write(PORT, st, n * 4, &done, portMAX_DELAY);
     return true;
@@ -369,6 +374,10 @@ uint32_t queuedPos() { return head.load(); }
 uint32_t playedPos() { return tail.load(); }
 
 uint32_t lastSoundMs() { return soundMs; }
+
+uint32_t lastMusicMs() { return musicMs; }
+
+uint8_t reg(uint8_t r) { return ready ? read(r) : 0; }
 
 uint8_t level() { return outLevel; }
 

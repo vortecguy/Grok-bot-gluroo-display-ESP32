@@ -20,8 +20,16 @@ int16_t heardSnr();
 uint8_t heardConfidence();
 uint8_t level();             // microphone loudness 0-255, for the animation
 
+// Over music the microphone goes through the echo canceller (src/Echo.*) before the detector. What the detector
+// hears then: 0 the plain microphone, 1 echo-cancelled (the default), 2 cancelled and suppressed.
+void setOverMusic(uint8_t mode);
+uint8_t getOverMusic();
+// Since the last call, over the 10 ms frames the canceller ran: RMS of the microphone, the loopback reference,
+// the cancelled and the suppressed signal; how many frames; the slowest frame in microseconds.
+void stats(float rms[4], uint32_t& frames, uint32_t& maxUs);
+
 // Conversation audio: mono 16 kHz. startCapture() drops anything older; while capturing, the detector pauses.
-// Audio heard while the speaker plays is left out (the board has no echo cancelling).
+// Audio heard while Grok or a chime plays is left out (music is paused during a conversation).
 void startCapture();
 void stopCapture();
 size_t available();

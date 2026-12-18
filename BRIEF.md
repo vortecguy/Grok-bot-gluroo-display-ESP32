@@ -173,6 +173,12 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
 9. **Done.** The direct Smart Life (Tuya cloud) connection is removed: Tuya's cloud API allows only 10 devices.
    Smart home control is Home Assistant only, through Grok's `home_assistant` tool (Assist), with no screen of its
    own. Saving the settings erases any Tuya keys a unit still has.
+10. **Done, on the board.** YouTube Music from grokbot_speaker (`src/Music.*`, the 32 kHz bus, the music queue,
+    the settings, Grok's `play_music`, `music_control` and `now_playing`), this unit on the bridge with its own
+    account. "Hey Grok" over music: the ES8311 loops its DAC output back on the ADC's right channel (register 0x44)
+    and SpeexDSP's echo canceller (`src/Echo.*`, PSRAM, 320 taps) takes the music out of the microphone before
+    the detector; measured 10-18 dB removed once adapted, 5-9 ms per 10 ms frame. Still to check: "Hey Grok"
+    detections and false triggers over loud music, plain microphone against cancelled (serial `e0`/`e1`).
 
 ## Open questions
 

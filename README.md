@@ -51,7 +51,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | Reminders | "Remind me at 3 pm tomorrow to call the plumber" / "in 20 minutes". Kept in NVS; Grok announces them when due. |
 | Calendar | The Google Calendar "secret address in iCal format", pasted on the settings page. Read every 10 minutes (`src/Ics.*`, `src/Calendar.*`); Grok announces meetings `lead` minutes before (default 5) and answers "what's on my calendar". |
 | Smart home | **Home Assistant:** URL + long-lived token on the settings page. Grok passes your request as a short command to HA's conversation API (Assist), which controls any device exposed to Assist; Smart Life devices come in through HA's Tuya integration (`src/Home.*`). |
-| YouTube Music | "Play my liked songs", "play Hello by Adele", "play some Taylor Swift", "next song", "pause the music". Plays from a YouTube Music account through the bridge from the [grokbot_speaker](https://github.com/vortecguy/Grok-bot-speaker-ESP32) project (`bridge/`), which runs on a home server; each device's token picks the account. Music pauses while Grok talks, during alarms, drop-ins, announcements and the BG read-out, and carries on afterwards; chimes play over it. Hold the screen 1.5 s to pause it. Set the bridge address and this device's token on the settings page. |
+| YouTube Music | "Play my liked songs", "play Hello by Adele", "play some Taylor Swift", "next song", "pause the music". Plays from a YouTube Music account through the bridge from the [grokbot_speaker](https://github.com/vortecguy/Grok-bot-speaker-ESP32) project (`bridge/`), which runs on a home server; each device's token picks the account. Music pauses while Grok talks, during alarms, drop-ins, announcements and the BG read-out, and carries on afterwards; chimes play over it. Hold the screen 1.5 s to pause it. "Hey Grok" is heard over it: the codec loops back what the speaker plays, and an echo canceller takes the music out of the microphone (`src/Echo.*`). Set the bridge address and this device's token on the settings page. |
 | Web search | xAI's `web_search` and `x_search` tools, on by default. |
 | Location | "Your town" on the settings page (e.g. Dallas, Texas) is given to Grok in every conversation, for weather and local questions. |
 | Memory | Each conversation with xAI starts from nothing, so the device keeps what should carry over (`src/Memory.*`, LittleFS on the `spiffs` partition). **Facts:** "remember that my dog is called Biscuit", or anything lasting you mention; Grok saves a short note with its `remember` tool and is given the notes at the start of every conversation (up to 40). "What do you remember about me?", "forget that". **The last conversation:** its transcript is kept, and read by Grok only when you ask to continue it. "Erase what Grok remembers" on the settings page deletes both. |
@@ -72,9 +72,10 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | `src/GlucoseTools.*` | Grok's `glucose` and `say_glucose` tools |
 | `src/NetLock.h` | One background HTTPS request at a time |
 | `src/Grok.*` | Realtime client: `wss://api.x.ai/v1/realtime?model=grok-voice-latest`, 16 kHz PCM both ways, server VAD, discussion-mode timers |
-| `src/Wake.*` | The only microphone reader: "Hey Grok" detector when idle, capture buffer during a conversation (dropped while the speaker plays: no echo cancelling) |
-| `src/Audio.*` | ES8311 codec: mic in, streamed speech out (1-minute PSRAM ring), chimes, and a 4-second music queue that plays only while no speech is queued. The bus runs at 32 kHz for music; speech is interpolated up and the microphone decimated down, so the rest of the device works at 16 kHz |
+| `src/Wake.*` | The only microphone reader: "Hey Grok" detector when idle (over music, on the echo-cancelled signal), capture buffer during a conversation (dropped while Grok or a chime plays) |
+| `src/Audio.*` | ES8311 codec: mic in (left) with the DAC's own output looped back (right), streamed speech out (1-minute PSRAM ring), chimes, and a 4-second music queue that plays only while no speech is queued. The bus runs at 32 kHz for music; speech is interpolated up and the microphone decimated down, so the rest of the device works at 16 kHz |
 | `src/Music.*` | YouTube Music: the bridge calls behind Grok's music tools, and the streaming of raw PCM from the bridge into the music queue |
+| `src/Echo.*` | SpeexDSP echo canceller (PSRAM, 20 ms filter), run only while music plays |
 | `src/Ui.*` | All drawing. **The agent's look is in the "Look" block and `drawAgent()`** |
 | `src/Panel.*`, `src/Touch.*` | Display (with a region push for animation) and touch |
 | `src/Config.*` | Settings in NVS |
@@ -90,7 +91,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | `include/NightscoutCAs.h` | Amazon Root CA 1, Starfield G2, ISRG X1/X2, for Gluroo and Nightscout sites |
 | `tools/glucose/fake_nightscout.py` | A made-up Nightscout server for testing without real data |
 | `tools/voice/` | Rebuilds the voice clips |
-| `lib/` | TFLite Micro, ESP-NN, micro frontend (wake word), Nayuki qrcodegen (MIT) |
+| `lib/` | TFLite Micro, ESP-NN, micro frontend (wake word), SpeexDSP 1.2.1 (echo cancelling), Nayuki qrcodegen (MIT); see `lib/README.md` |
 | `tools/wake/` | Wake word training (`gen_grok.sh` + the shared microWakeWord pipeline) |
 | `test/host/` | `make -C test/host preview` renders Grok's screens, `combined` the mic states and badges, `glucose` the glucose screen, `speech` the spoken sentences |
 
@@ -156,16 +157,28 @@ Testing with one board: run a computer as a second device with `tools/intercom/p
   ArduinoJson `IncompleteInput`), and waiting longer made the stream's busy loop trip the idle task's watchdog.
   `gluroo::readBody` now reads the whole answer into PSRAM, sleeping 5 ms when nothing is waiting, then parses.
 
+- **Echo cancelling over music, measured.** Register 0x44 = 0x58 puts the DAC's output on the right channel of
+  the ADC's serial data (Espressif's "ADCL + DACR"), a reference in step with the microphone. SpeexDSP's canceller
+  needs about 50 KB: in internal RAM it left about 22 KB and TLS to xAI and Gluroo failed ("esp-aes: Failed to
+  allocate memory"), so it lives in PSRAM. There a 1024- or 512-tap filter took 10-29 ms per 10 ms frame, the
+  microphone task never waited and the watchdog reset the board; 320 taps with the suppressor off takes 5-9 ms and
+  keeps up. A budget turns it off for 5 s if it ever takes over 60 % of a second. With music at the volume tested,
+  the microphone heard it at RMS 100-650; after about 40 s of adapting, 10-18 dB of it was removed on the louder
+  passages, down to about the room's own noise (RMS 40-60).
+
 ## Still open
 
-- **Echo.** No echo cancelling: the microphone is not sent while Grok answers, so you can't interrupt by voice;
-  tap instead.
+- **Echo.** The echo canceller runs only over music. The microphone is still not sent while Grok answers, so you
+  can't interrupt Grok by voice; tap instead. Cancelling during Grok's speech too would need the canceller's time
+  on the same core as the TLS connection's, which hasn't been tried.
 - **Calendar time zones.** An event's TZID is taken to be the device's own time zone; events created in another
   zone (with a TZID rather than UTC) would be off by the difference.
 - **Development hooks** on the serial port: `t` starts a conversation, `p<text>` starts one with <text> as the
   first message (tests the tools without speaking). Glucose: `g` shows the last fetch, `u<url>` reads from another
   Nightscout URL until restart (such as `fake_nightscout.py`), `w` swipes back on the graph, `f` sends the frame
-  buffer for a screenshot. Intercom: `h<code>` sets a house code until restart,
+  buffer for a screenshot. Echo cancelling: `m` logs the microphone, loopback, cancelled and suppressed levels
+  once a second for 10 s, `e0`/`e1`/`e2` has the wake word hear the plain microphone, the cancelled signal (the
+  default) or the cancelled and suppressed one over music, `r` dumps the codec's registers. Intercom: `h<code>` sets a house code until restart,
   `d<name>` drops in, `a` records an announcement, `x` hangs up.
 - **Drop-in speech detection** uses a fixed level (raw RMS 200, or 3x the noise floor). Quiet speakers across a
   room may need it lower; room noise above it keeps the other side's microphone paused.

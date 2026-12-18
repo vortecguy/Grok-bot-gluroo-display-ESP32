@@ -11,6 +11,7 @@ Grok Bot Glucose combines two hobby projects by vortecguy: Grok Bot (the voice a
 | [U8g2 for Adafruit GFX](https://github.com/olikraus/U8g2_for_Adafruit_GFX) | 1.8.0 | © 2018 olikraus | BSD 2-Clause | [U8g2-for-Adafruit-GFX-and-X11-fonts.txt](LICENSES/U8g2-for-Adafruit-GFX-and-X11-fonts.txt) |
 | [ArduinoJson](https://arduinojson.org/) | 7.4.3 | © 2014-2026 Benoit Blanchon | MIT | [ArduinoJson.txt](LICENSES/ArduinoJson.txt) |
 | [WiFiManager](https://github.com/tzapu/WiFiManager) | 2.0.17 | © 2015 tzapu | MIT | [WiFiManager.txt](LICENSES/WiFiManager.txt) |
+| [SpeexDSP](https://github.com/xiph/speexdsp) (the echo canceller and preprocessor), bundled in `lib/speexdsp` | 1.2.1 | © 2002-2008 Jean-Marc Valin, Xiph.Org Foundation and others | BSD 3-Clause | [SpeexDSP.txt](LICENSES/SpeexDSP.txt) |
 | [QR Code generator](https://github.com/nayuki/QR-Code-generator) (C), bundled in `lib/qrcodegen` | 1.8.0 | © Project Nayuki | MIT | in `lib/qrcodegen/src/qrcodegen.h` |
 
 ## Voice

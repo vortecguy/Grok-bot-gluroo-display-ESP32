@@ -163,6 +163,7 @@ WiFiManagerParameter pMusicTok("mustok", "Music token (blank keeps the saved one
                                "type='password'");
 
 int clampInt(const char* s, int lo, int hi, int fallback);
+uint32_t micLogUntil = 0;  // serial "m": log the echo canceller until then
 // The glucose data the screen draws from (a copy of the feed's, in PSRAM) and the basal schedule.
 glucose::Data* glu = nullptr;
 uint32_t gluSeen = 0;
@@ -992,12 +993,40 @@ void loop() {
     wm.process();
     // Development, on the serial port: "t" starts a conversation, as a tap on the agent does; "p<text>" and a
     // newline starts one with <text> as the user's first message (tests the tools without speaking).
+    // Echo cancelling: "m" logs its levels once a second for 10 s, "e<0|1|2>" picks what the wake word hears over
+    // music, "r" dumps the codec's registers.
+    {
+        static uint32_t lastLogMs = 0;
+        if ((int32_t)(micLogUntil - millis()) > 0 && millis() - lastLogMs >= 1000) {
+            lastLogMs = millis();
+            float rms[4];
+            uint32_t frames, maxUs;
+            wake::stats(rms, frames, maxUs);
+            const float cut = rms[2] > 0 ? 20 * log10f(rms[0] / rms[2]) : 0;
+            Serial.printf("[echo] %u frames: mic %.0f, loopback %.0f, cancelled %.0f (-%.1f dB), suppressed %.0f; "
+                          "slowest %u us; internal RAM %u free, largest %u\n",
+                          (unsigned)frames, rms[0], rms[1], rms[2], cut, rms[3], (unsigned)maxUs,
+                          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                          (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+        }
+    }
     // Intercom: "h<code>" sets a house code until restart, "d<name>" drops in, "a" records an announcement,
     // "x" hangs up. Glucose: "g" shows what the last fetch did, "u<url>" fetches from that link until restart,
     // "f" sends the screen's frame buffer, "w" swipes back on the glucose graph.
     while (Serial.available()) {
         const int c = Serial.read();
         if (c == 'g') Serial.printf("[glucose] %s\n", glucose::status().c_str());
+        if (c == 'm') micLogUntil = millis() + 10000;  // "m": echo canceller levels, once a second for 10 s
+        if (c == 'e') {  // "e<0|1|2>": what "Hey Grok" is listened for on over music (see wake::setOverMusic)
+            wake::setOverMusic((uint8_t)Serial.parseInt());
+            Serial.printf("[wake] over music: %s\n", wake::getOverMusic() == 0 ? "plain microphone"
+                                                      : wake::getOverMusic() == 1 ? "echo-cancelled"
+                                                                                  : "cancelled and suppressed");
+        }
+        if (c == 'r') {  // "r": the codec's registers
+            for (int r = 0; r <= 0x45; r++) Serial.printf("%02X=%02X%s", r, audio::reg(r), r % 16 == 15 ? "\n" : " ");
+            Serial.println();
+        }
         if (c == 'w') gview::swipe(true, 200);  // "w": as a swipe right on the graph (the hours before)
         if (c == 'f' && frame && frame->getBuffer()) {  // "f": what is on the screen, as raw RGB565 (for checks)
             Serial.printf("\nFRAME %d %d\n", (int)frame->width(), (int)frame->height());

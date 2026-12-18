@@ -17,6 +17,7 @@
 #include <tensorflow/lite/experimental/microfrontend/lib/frontend_util.h>
 
 #include "Audio.h"
+#include "Echo.h"
 
 extern const uint8_t wake_model_start[] asm("_binary_src_voice_hey_grok_tflite_start");
 
@@ -47,6 +48,16 @@ int inZero = 0;
 volatile bool on = false;
 volatile bool detect = true;
 volatile bool capturing = false;
+// Over music the detector hears the microphone with the music taken out (echo::process); the serial "e" command
+// switches what it hears, for comparing: 0 the plain microphone, 1 echo-cancelled, 2 cancelled and suppressed.
+volatile uint8_t overMusic = 1;
+constexpr uint32_t ECHO_RUN_MS = 1000;  // the canceller runs while music plays and this long after
+constexpr uint32_t ECHO_BUDGET_US = 600000;  // of each second
+constexpr uint32_t ECHO_REST_MS = 5000;
+// Since the last stats(), over the frames the canceller ran: sums of squares of the microphone, the loopback, the
+// cancelled and the suppressed signal, the number of frames, and the slowest frame.
+volatile double statSq[4] = {0, 0, 0, 0};
+volatile uint32_t statFrames = 0, statMaxUs = 0;
 volatile bool flag = false;
 volatile uint32_t heardMs = 0;
 volatile int16_t heardSnrDb10 = 0;
@@ -112,6 +123,10 @@ void pushCapture(const int16_t* mono, int n) {
 void listen(void*) {
     static int16_t stereo[STEP_SAMPLES * 2];
     static int16_t mono[STEP_SAMPLES];
+    static int16_t raw[STEP_SAMPLES];
+    static int16_t ref[STEP_SAMPLES];
+    static int16_t suppressed[STEP_SAMPLES];
+    static_assert(STEP_SAMPLES == echo::FRAME, "the echo canceller works on the wake word's 10 ms steps");
     uint8_t recent[WINDOW] = {0};
     int frames = 0, inferences = 0, slot = 0;
     uint32_t quietUntil = 0;
@@ -126,11 +141,47 @@ void listen(void*) {
         }
         const size_t got = audio::readMic(stereo, STEP_SAMPLES, 100);
         if (got != STEP_SAMPLES) continue;
-        float sum = 0;
         for (int i = 0; i < STEP_SAMPLES; i++) {
-            mono[i] = stereo[2 * i];
-            sum += (float)mono[i] * mono[i];
+            raw[i] = stereo[2 * i + audio::MIC_SLOT];
+            ref[i] = stereo[2 * i + audio::REF_SLOT];
         }
+        // Music: take it out of the microphone, with what the DAC played as the reference. Only while music plays
+        // and a second after (it costs a few ms a frame); speech and chimes pause the detector instead (below).
+        // A budget: if the canceller takes more than ECHO_BUDGET of a second, it would fall behind the microphone,
+        // the reads would never wait, and this task would starve the others on its core (the watchdog resets the
+        // board). It then stays off for ECHO_REST_MS and the detector hears the plain microphone, as without it.
+        static uint32_t windowStart = 0, windowUs = 0, restUntil = 0;
+        if (millis() - windowStart >= 1000) {
+            if (windowUs > ECHO_BUDGET_US) {
+                restUntil = millis() + ECHO_REST_MS;
+                Serial.printf("[echo] %u ms of the last second: too slow, off for %u s\n", (unsigned)(windowUs / 1000),
+                              (unsigned)(ECHO_REST_MS / 1000));
+            }
+            windowStart = millis();
+            windowUs = 0;
+        }
+        const bool music = millis() - audio::lastMusicMs() < ECHO_RUN_MS && (int32_t)(millis() - restUntil) >= 0;
+        if (music) {
+            echo::process(raw, ref, mono, overMusic == 2 ? suppressed : nullptr);
+            windowUs += echo::lastUs();
+            if (overMusic != 2) memcpy(suppressed, mono, sizeof suppressed);  // the log then shows it as cancelled
+            double sq[4] = {0, 0, 0, 0};
+            for (int i = 0; i < STEP_SAMPLES; i++) {
+                sq[0] += (double)raw[i] * raw[i];
+                sq[1] += (double)ref[i] * ref[i];
+                sq[2] += (double)mono[i] * mono[i];
+                sq[3] += (double)suppressed[i] * suppressed[i];
+            }
+            for (int k = 0; k < 4; k++) statSq[k] = statSq[k] + sq[k];
+            statFrames = statFrames + 1;
+            if (echo::lastUs() > statMaxUs) statMaxUs = echo::lastUs();
+            if (overMusic == 0) memcpy(mono, raw, sizeof mono);
+            else if (overMusic == 2) memcpy(mono, suppressed, sizeof mono);
+        } else {
+            memcpy(mono, raw, sizeof mono);
+        }
+        float sum = 0;
+        for (int i = 0; i < STEP_SAMPLES; i++) sum += (float)mono[i] * mono[i];
         const float rms = sqrtf(sum / STEP_SAMPLES);
         const float lvl = rms < 60 ? 0 : fminf(255.f, (log10f(rms) - 1.8f) * 110.f);
         smooth = lvl > smooth ? lvl : smooth * 0.8f + lvl * 0.2f;
@@ -251,6 +302,7 @@ bool loadModel() {
 bool begin() {
     cap = (int16_t*)ps_malloc(CAPTURE * sizeof(int16_t));
     if (!cap) return false;
+    if (!echo::begin()) Serial.println("[echo] no memory for the echo canceller");
     const bool model = loadModel();  // without it the microphone still works for tap-to-talk
     xTaskCreatePinnedToCore(listen, "mic", 8192, nullptr, 3, nullptr, 0);
     return model;
@@ -270,6 +322,20 @@ uint32_t lastHeardMs() { return heardMs; }
 int16_t heardSnr() { return heardSnrDb10; }
 uint8_t heardConfidence() { return heardConf; }
 uint8_t level() { return micLevel; }
+
+void setOverMusic(uint8_t mode) { overMusic = mode > 2 ? 1 : mode; }
+uint8_t getOverMusic() { return overMusic; }
+
+void stats(float rms[4], uint32_t& frames, uint32_t& maxUs) {
+    const uint32_t n = statFrames;
+    for (int k = 0; k < 4; k++) {
+        rms[k] = n ? sqrtf((float)(statSq[k] / ((double)n * STEP_SAMPLES))) : 0;
+        statSq[k] = 0;
+    }
+    frames = n;
+    maxUs = statMaxUs;
+    statFrames = statMaxUs = 0;
+}
 
 void startCapture() {
     capTail.store(capHead.load());
