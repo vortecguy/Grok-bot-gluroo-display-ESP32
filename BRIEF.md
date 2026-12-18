@@ -96,7 +96,7 @@ The internal RAM limit matters more than flash (the two builds come to about 2.6
 is about 6.5 MB).
 
 - Each TLS session needs about 40 KB. Grok's firmware already puts those buffers in PSRAM (`tlsCalloc` in
-  main.cpp), so the cost to internal RAM is small; still, the Grok WebSocket, Gluroo fetches, calendar and Tuya
+  main.cpp), so the cost to internal RAM is small; still, the Grok WebSocket, Gluroo fetches, calendar and Home Assistant
   should not all have TLS open at once. **Pause Gluroo polling while a Grok conversation is open**, and
   catch up as soon as it ends. The screen keeps showing the age, so a missed poll is visible.
 - Gluroo fetches run in their own task (`src/GlucoseFeed.*`, like the calendar's), and `src/NetLock.h` makes the
@@ -110,7 +110,7 @@ is about 6.5 MB).
 Merge the two `Config` structs into one, stored under one NVS namespace:
 
 - **From Grok:** key, name, voice, persona, location, timezone, 24 h, volume, brightness, follow-up, mute,
-  wake word, chimes, captions, web search, flip, calendar, Tuya/Home Assistant, device name, house code, drop-in.
+  wake word, chimes, captions, web search, flip, calendar, Home Assistant, device name, house code, drop-in.
 - **From gluroo-display:** Global Connect URL and token, units, limits, night brightness and hours, treatments,
   IOB/carb times, ISF, carb ratio, curve shapes, basal schedule, future strip, forecast, stale minutes, graph view
   state.
@@ -125,7 +125,7 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    from the old `gluroo` namespace on a unit that ran gluroo-display). Gluroo certificates in
    `include/NightscoutCAs.h`; `make -C test/host speech` renders the spoken answers.
 2. **Done.** One settings page in sections: Grok; Clock, screen and sound (volume, day and night brightness,
-   time zone, 24 h, flip); Glucose (with the forecast warning box); Home (calendar, Smart Life, Home Assistant);
+   time zone, 24 h, flip); Glucose (with the forecast warning box); Home (calendar, Home Assistant);
    Intercom. The Gluroo token follows Grok's secret rules: never shown, blank keeps it, `-` removes it. Saving sets
    hands them to the glucose feed (`applyGlucose`); step 4 applies night brightness.
 3. **Done, not yet run on hardware.** `glucose::` feed task with gluroo-display's schedule, skipped while
@@ -169,6 +169,10 @@ Merge the two `Config` structs into one, stored under one NVS namespace:
    the data, no dosing advice, what goes to xAI), `docs/flyer.html` and `flyer.pdf` (Chrome headless,
    `--print-to-pdf`), `THIRD_PARTY_NOTICES.md`, `CREDITS.md`, `LICENSE` (Gluroo Display's MIT). The display
    project's flyer and project page are removed from this repo. Screenshots are from the board with made-up data.
+
+9. **Done.** The direct Smart Life (Tuya cloud) connection is removed: Tuya's cloud API allows only 10 devices.
+   Smart home control is Home Assistant only, through Grok's `home_assistant` tool (Assist), with no screen of its
+   own. Saving the settings erases any Tuya keys a unit still has.
 
 ## Open questions
 

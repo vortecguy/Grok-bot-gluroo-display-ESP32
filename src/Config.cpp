@@ -82,9 +82,6 @@ void Config::load() {
     if (p.isKey("loc")) location = p.getString("loc", location);
     if (p.isKey("tz")) timezone = p.getString("tz", timezone);
     if (p.isKey("cal")) calendarUrl = p.getString("cal", calendarUrl);
-    if (p.isKey("tuyadc")) tuyaRegion = p.getString("tuyadc", tuyaRegion);
-    if (p.isKey("tuyaid")) tuyaId = p.getString("tuyaid", tuyaId);
-    if (p.isKey("tuyasec")) tuyaSecret = p.getString("tuyasec", tuyaSecret);
     if (p.isKey("haurl")) haUrl = p.getString("haurl", haUrl);
     if (p.isKey("hatok")) haToken = p.getString("hatok", haToken);
     if (p.isKey("devname")) deviceName = p.getString("devname", deviceName);
@@ -144,9 +141,9 @@ void Config::save() const {
     p.putBool("search2", webSearch);
     p.putBool("flip", flip);
     p.putString("cal", calendarUrl);
-    p.putString("tuyadc", tuyaRegion);
-    p.putString("tuyaid", tuyaId);
-    p.putString("tuyasec", tuyaSecret);
+    // The direct Tuya connection is gone (Home Assistant replaces it): drop its keys, the secret included.
+    for (const char* k : {"tuyadc", "tuyaid", "tuyasec"})
+        if (p.isKey(k)) p.remove(k);
     p.putString("haurl", haUrl);
     p.putString("hatok", haToken);
     p.putUChar("lead", meetingLeadMin);

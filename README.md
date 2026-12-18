@@ -50,7 +50,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | Timers | "Set a 5 minute timer for eggs". Shown top right. When one finishes: beeps, then Grok says "Your eggs timer is done", then two rounds of beeps with the mic open, and again, for up to 5 minutes. "Stop" or "thank you", a tap, or "Hey Grok" (when no conversation is open) silences it. Kept in RAM. |
 | Reminders | "Remind me at 3 pm tomorrow to call the plumber" / "in 20 minutes". Kept in NVS; Grok announces them when due. |
 | Calendar | The Google Calendar "secret address in iCal format", pasted on the settings page. Read every 10 minutes (`src/Ics.*`, `src/Calendar.*`); Grok announces meetings `lead` minutes before (default 5) and answers "what's on my calendar". |
-| Smart home | **Smart Life / Tuya cloud:** a cloud project on platform.tuya.com (data center matching your app account's region) with the Smart Life app linked by QR code; paste its Access ID and Secret on the settings page. Grok lists devices, looks up what each accepts, and sends commands (`src/Tuya.*`). **Or Home Assistant:** URL + long-lived token; commands go to HA's conversation API (Assist). |
+| Smart home | **Home Assistant:** URL + long-lived token on the settings page. Grok passes your request as a short command to HA's conversation API (Assist), which controls any device exposed to Assist; Smart Life devices come in through HA's Tuya integration (`src/Home.*`). |
 | YouTube Music | "Play my liked songs", "play Hello by Adele", "play some Taylor Swift", "next song", "pause the music". Plays from a YouTube Music account through the bridge from the [grokbot_speaker](https://github.com/vortecguy/Grok-bot-speaker-ESP32) project (`bridge/`), which runs on a home server; each device's token picks the account. Music pauses while Grok talks, during alarms, drop-ins, announcements and the BG read-out, and carries on afterwards; chimes play over it. Hold the screen 1.5 s to pause it. Set the bridge address and this device's token on the settings page. |
 | Web search | xAI's `web_search` and `x_search` tools, on by default. |
 | Location | "Your town" on the settings page (e.g. Dallas, Texas) is given to Grok in every conversation, for weather and local questions. |
@@ -81,14 +81,12 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | `src/Assistant.*` | Grok's function tools (timers, reminders, calendar, Home Assistant, end conversation), the alarm, announcements |
 | `src/Memory.*` | Saved facts and the last conversation's transcript (LittleFS), and the remember / forget / recall tools |
 | `src/Ics.*`, `src/Calendar.*` | iCalendar reader (RRULE, EXDATE, overrides; tested by `test/host/ics_test.cpp`) and the fetch task |
-| `src/Tuya.*` | Tuya cloud OpenAPI client (signed requests, token cache, device list, functions, commands) |
 | `src/Home.*` | Home Assistant conversation API client |
 | `src/Intercom.*` | Drop-in and announcements on the local network: UDP discovery and calls, TCP announcements, AES-128-GCM with a key from the house code |
 | `tools/intercom/peer.py` | A computer as another Grok Bot, for testing drop-in and announcements with one board |
 | `src/Ws.*` | Our WebSocket client (replaces IDF 4.4's, which overflowed on xAI's long Cloudflare headers) |
 | `include/RootCAs.h` | GTS Root R1/R4 + GlobalSign Root CA (api.x.ai's and Google Calendar's chain) |
 | `include/LetsEncryptCAs.h` | ISRG Root X1/X2, for Home Assistant over https |
-| `include/DigiCertCAs.h` | DigiCert Global Root G2, for Tuya's cloud |
 | `include/NightscoutCAs.h` | Amazon Root CA 1, Starfield G2, ISRG X1/X2, for Gluroo and Nightscout sites |
 | `tools/glucose/fake_nightscout.py` | A made-up Nightscout server for testing without real data |
 | `tools/voice/` | Rebuilds the voice clips |
@@ -98,7 +96,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 
 ## Secrets
 
-None are in this repository or the firmware. The xAI key, WiFi, Gluroo URL and token, Tuya Access ID/Secret,
+None are in this repository or the firmware. The xAI key, WiFi, Gluroo URL and token,
 calendar address, Home Assistant token, house code and music token are entered on the device's settings page and kept in its
 NVS flash.
 
@@ -145,7 +143,7 @@ Testing with one board: run a computer as a second device with `tools/intercom/p
   allocator. Parsing them as JSON in internal RAM failed and dropped seconds of speech.
 - **xAI sends an answer several times faster than it is spoken**, each piece of transcript just before its
   audio. Captions are tied to the audio stream position and revealed as it plays.
-- **TLS memory.** Two TLS connections at once (Grok's WebSocket and a Tuya request) ran internal RAM out
+- **TLS memory.** Two TLS connections at once (Grok's WebSocket and another HTTPS request) ran internal RAM out
   and left Grok unable to connect. mbedTLS now allocates its buffers in PSRAM (`tlsCalloc` in `src/main.cpp`).
 - **Speed:** `src/Ui.cpp` and `src/Panel.cpp` build with `-O2` (pragma); drawing the character went from
   30 ms to 10 ms. A frame takes about 19 ms to draw and 13 ms to send while active (`[bench]` and `[ui]` log

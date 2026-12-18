@@ -60,11 +60,10 @@ The firmware contains public root CA certificates, which their owners publish fo
 redistribute: GTS Root R1 and R4 and GlobalSign Root CA (`include/RootCAs.h`, for xAI and Google Calendar);
 Amazon Root CA 1, Starfield Services Root Certificate Authority G2 and ISRG Root X1 and X2
 (`include/NightscoutCAs.h`, for Gluroo and other Nightscout sites); ISRG Root X1 and X2
-(`include/LetsEncryptCAs.h`, for Home Assistant over https); DigiCert Global Root G2 (`include/DigiCertCAs.h`, for
-Tuya's cloud).
+(`include/LetsEncryptCAs.h`, for Home Assistant over https).
 
 ## Online services
 
 Grok is xAI's service, used through its realtime voice API with your own API key and under xAI's terms. Gluroo,
-Google Calendar, Tuya, YouTube Music (through your own bridge) and Home Assistant are reached with your own accounts. None of them is part of this project,
+Google Calendar, YouTube Music (through your own bridge) and Home Assistant are reached with your own accounts. None of them is part of this project,
 and none of them endorses it.
