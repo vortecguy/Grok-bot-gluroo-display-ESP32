@@ -288,6 +288,8 @@ Everything a Grok Bot does, described in full in the [README](../README.md#featu
 - **Reminders**: "remind me at 3 pm to call the school".
 - **Calendar**: meetings announced a few minutes before, and "what's on my calendar today?".
 - **Lights and plugs** through Smart Life or Home Assistant.
+- **Music** from YouTube Music: "play some Taylor Swift", "next song", "pause the music". It pauses while Grok
+  talks and carries on afterwards; hold the screen 1.5 s to pause it. Needs the music bridge (see the README).
 - **Memory**: "remember that our dog is called Biscuit"; "continue our last conversation".
 - **Drop-in and announcements** between Grok Bots in the home: "drop in on Kitchen", "announce that dinner is
   ready".
@@ -300,7 +302,7 @@ Discussion mode keeps listening for a follow-up for a few seconds after each ans
 ## Settings
 
 Open the settings page from a phone or computer on the same WiFi: double tap the clock on the glucose screen to see
-its address. Secrets (key, token, calendar address, Tuya secret, Home Assistant token, house code) are never shown
+its address. Secrets (key, token, calendar address, Tuya secret, Home Assistant token, house code, music token) are never shown
 again: leave the box blank to keep the saved one, or type `-` to remove it. Save applies the changes at once.
 
 | Section | Setting | What it does | Default |
@@ -330,6 +332,7 @@ again: leave the box blank to keep the saved one, or type `-` to remove it. Save
 | | Forecast BG line | Read the warning above it first. | 1 |
 | | Return to now after | Seconds after looking back (10–3600). | 60 |
 | Home | Calendar, Smart Life (Tuya), Home Assistant | See the [README](../README.md#features). | — |
+| Music | Music bridge address, music token | From whoever runs the bridge; the token picks the YouTube account. | — |
 | Intercom | Device name, house code, allow drop-in | Give every Grok Bot in the home a name and the same house code. | — |
 
 ## Troubleshooting

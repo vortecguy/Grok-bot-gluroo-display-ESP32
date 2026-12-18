@@ -300,7 +300,7 @@ DeserializationError handleMessage(char* json, size_t len) {
             endAfter = true;
             if (cur.onGoodbye) cur.onGoodbye();
         } else {
-            JsonDocument r;
+            JsonDocument r(&spiram);
             r["type"] = "conversation.item.create";
             r["item"]["type"] = "function_call_output";
             r["item"]["call_id"] = callId;
@@ -363,8 +363,11 @@ bool send(const char* s, size_t n) {
     return ws.sendText(s, n);
 }
 
+// Built in PSRAM: ArduinoJson allocates in small pieces, which the default allocator puts in internal RAM. With
+// the tools and memory notes that is over 20 KB, held while the message is sent, and TLS can then fail to get the
+// DMA-capable memory the hardware AES needs ("esp-aes: Failed to allocate memory", connection dropped).
 void sendSessionUpdate() {
-    JsonDocument d;
+    JsonDocument d(&spiram);
     d["type"] = "session.update";
     JsonObject s = d["session"].to<JsonObject>();
     s["instructions"] = cur.instructions;
@@ -380,13 +383,22 @@ void sendSessionUpdate() {
         t.add<JsonObject>()["type"] = "web_search";
         t.add<JsonObject>()["type"] = "x_search";
     }
-    JsonDocument fns;
+    JsonDocument fns(&spiram);
     if (cur.functions.length() && !deserializeJson(fns, cur.functions))
         for (JsonVariant f : fns.as<JsonArray>()) t.add(f);
     else if (cur.functions.length()) Serial.println("[grok] the function definitions aren't valid JSON");
-    String out;
-    serializeJson(d, out);
-    send(out.c_str(), out.length());
+    const size_t n = measureJson(d);
+    char* out = (char*)ps_malloc(n + 1);
+    if (!out) {
+        Serial.println("[grok] no memory for session.update");
+        return;
+    }
+    serializeJson(d, out, n + 1);
+    d.clear();
+    fns.clear();
+    Serial.printf("[grok] session.update, %u bytes\n", (unsigned)n);
+    send(out, n);
+    free(out);
 }
 
 // Sends what the microphone has captured, 100 ms per message.
@@ -436,7 +448,7 @@ void pumpMic() {
 
 // Adds a text message as the user's turn and asks Grok to answer it (announcements, the alarm).
 void sendPrompt(const String& text) {
-    JsonDocument m;
+    JsonDocument m(&spiram);
     m["type"] = "conversation.item.create";
     m["item"]["type"] = "message";
     m["item"]["role"] = "user";

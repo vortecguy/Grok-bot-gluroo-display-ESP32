@@ -90,6 +90,8 @@ void Config::load() {
     if (p.isKey("devname")) deviceName = p.getString("devname", deviceName);
     if (p.isKey("house")) houseCode = p.getString("house", houseCode);
     allowDropIn = p.getBool("dropin", allowDropIn);
+    if (p.isKey("musurl")) musicUrl = p.getString("musurl", musicUrl);
+    if (p.isKey("mustok")) musicToken = p.getString("mustok", musicToken);
     meetingLeadMin = p.getUChar("lead", meetingLeadMin);
     use24h = p.getBool("h24", use24h);
     volume = p.getUChar("vol", volume);
@@ -151,6 +153,8 @@ void Config::save() const {
     p.putString("devname", deviceName);
     p.putString("house", houseCode);
     p.putBool("dropin", allowDropIn);
+    p.putString("musurl", musicUrl);
+    p.putString("mustok", musicToken);
     saveGlucose(*this, p);
     p.end();
 }

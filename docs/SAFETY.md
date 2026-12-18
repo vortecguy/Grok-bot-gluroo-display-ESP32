@@ -134,6 +134,7 @@ or the estimate.
 | xAI | The last conversation's transcript | Only when you ask Grok to continue it |
 | Google Calendar | A request for your calendar's secret address | Every 10 minutes, if set |
 | Tuya or Home Assistant | Your light and plug commands | When you ask Grok to control them, if set |
+| Your music bridge | What you ask to play, and this device's token; the bridge then reaches YouTube Music with its account | When you ask for music, and while it plays |
 | Other Grok Bots on your network | Drop-in audio, announcements and wake word claims, encrypted with your house code | When used |
 | `pool.ntp.org`, `time.google.com` | Time requests | Now and then |
 
@@ -150,7 +151,8 @@ or the estimate.
   you trust.
 - The setup hotspot is protected by the password shown on the screen while it is open. Anyone who can see the
   screen can join it.
-- Gluroo, xAI, Google, Tuya and Home Assistant over https are reached with the server's certificate checked.
+- Gluroo, xAI, Google, Tuya and Home Assistant over https are reached with the server's certificate checked. The music
+  bridge is reached over plain http, so keep it on your home network.
 - What Grok remembers (saved facts and the last conversation) is stored on the device. "Erase what Grok remembers"
   on the settings page deletes it. What xAI keeps of a conversation is set by xAI's own terms.
 

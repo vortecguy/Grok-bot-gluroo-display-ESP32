@@ -1,6 +1,7 @@
 // ES8311 set-up follows Espressif's es8311 component (esp-bsp / esp-idf examples, Apache-2.0): reset, MCLK from
-// its pin at 256 x 16 kHz, slave I2S with 16-bit words, DAC and output stage powered. The I2S side uses the
-// legacy driver of the Arduino ESP32 core 2.x.
+// its pin at 256 x the bus rate (32 kHz), slave I2S with 16-bit words, DAC and output stage powered. The codec
+// derives its clocks as ratios of MCLK, so the register values Espressif gives for 16 kHz serve 32 kHz. The I2S
+// side uses the legacy driver of the Arduino ESP32 core 2.x.
 #include "Audio.h"
 
 #include <Arduino.h>
@@ -22,6 +23,26 @@ constexpr uint32_t RING = RATE * 60;           // one minute of queued speech, i
 constexpr uint32_t PREBUFFER = RATE * 3 / 10;  // start once 300 ms is queued (rides out WiFi hiccups)...
 constexpr uint32_t PREBUFFER_MS = 400;         // ...or this long after the first sample (short clips)
 constexpr uint32_t AMP_OFF_AFTER_MS = 500;     // silence before the amplifier goes off
+// Half-band filter for the 2x rate changes: the odd taps (the even ones are 0, the centre 0.5). Kaiser-windowed
+// sinc: flat to 6.5 kHz, -6 dB at 8 kHz, below -70 dB from 10 kHz.
+constexpr int HB = 8;
+constexpr float HB_TAP[HB] = {0.3152762f, -0.0966847f, 0.0489385f, -0.0268434f,
+                              0.0144031f, -0.0071347f, 0.0030680f, -0.0010229f};
+constexpr int HB_SPAN = 2 * HB - 1;  // input samples either side of the centre the decimator reads
+constexpr size_t MIC_MAX_FRAMES = 320;  // 16 kHz frames per readMic() call at most
+
+// Speech 16 kHz -> 32 kHz (player task only).
+float upHist[2 * HB] = {0};  // the last 2*HB speech samples, newest last
+void upsample(int16_t v, int16_t* frames) {  // one sample in, two stereo frames out
+    memmove(upHist, upHist + 1, sizeof upHist - sizeof(float));
+    upHist[2 * HB - 1] = v;
+    float mid = 0;
+    for (int k = 0; k < HB; k++) mid += 2 * HB_TAP[k] * (upHist[HB - 1 - k] + upHist[HB + k]);
+    const int16_t a = (int16_t)upHist[HB - 1];
+    const int16_t b = (int16_t)(mid > 32767.f ? 32767.f : mid < -32768.f ? -32768.f : mid);
+    frames[0] = frames[1] = a;
+    frames[2] = frames[3] = b;
+}
 
 bool ready = false;
 uint8_t volume = 70;
@@ -33,6 +54,13 @@ std::atomic<uint32_t> tail{0};
 std::atomic<bool> flushReq{false};
 std::atomic<uint32_t> flushTo{0};  // stop() drops what was queued up to here, not what comes after
 volatile bool ampOn = false;
+volatile bool musicOnly = false;  // the amplifier is on for music alone
+int16_t* musicRing = nullptr;
+std::atomic<uint32_t> musicHead{0};  // the music queue, the same way as the speech ring
+std::atomic<uint32_t> musicTail{0};
+std::atomic<bool> musicFlushReq{false};
+int16_t* micBus = nullptr;   // one read of bus-rate frames (PSRAM)
+int16_t* micWork = nullptr;  // per channel: 2*HB_SPAN samples carried over, then the new ones (PSRAM)
 volatile uint32_t soundMs = 0;
 volatile uint8_t outLevel = 0;
 
@@ -83,7 +111,7 @@ bool codecInit() {
 
 void writeSilence(int ms) {
     static int16_t zeros[256 * 2] = {0};
-    int frames = RATE * ms / 1000;
+    int frames = BUS_RATE * ms / 1000;
     while (frames > 0) {
         const int n = frames > 256 ? 256 : frames;
         size_t done;
@@ -96,8 +124,30 @@ void ampOff() {
     writeSilence(120);  // flush the DMA buffers before the amplifier goes off
     digitalWrite(PIN_AMP, HIGH);
     i2s_zero_dma_buffer(PORT);
+    for (float& v : upHist) v = 0;
     ampOn = false;
     outLevel = 0;
+}
+
+// Music's turn, while no speech is queued: plays one chunk if any is queued. Not counted as sound for the wake
+// word's echo check (soundMs) or the animation, and never a gap in the speech.
+bool playMusicChunk(int16_t* st) {
+    if (musicFlushReq.exchange(false)) musicTail.store(musicHead.load());
+    const uint32_t music = musicHead.load() - musicTail.load();
+    if (music == 0) return false;
+    const uint32_t n = music > 256 ? 256 : music;
+    const uint32_t t = musicTail.load();
+    for (uint32_t i = 0; i < n; i++) st[2 * i] = st[2 * i + 1] = musicRing[(t + i) % MUSIC_QUEUE];
+    musicTail.store(t + n);
+    if (!ampOn) {
+        digitalWrite(PIN_AMP, LOW);
+        ampOn = true;
+        writeSilence(50);
+    }
+    musicOnly = true;
+    size_t done;
+    i2s_write(PORT, st, n * 4, &done, portMAX_DELAY);
+    return true;
 }
 
 // Drains the ring into I2S. The I2S write blocks, which paces this task at the sample rate.
@@ -119,7 +169,7 @@ void player(void*) {
         if (!ampOn) {
             if (avail == 0) {
                 waiting = false;
-                vTaskDelay(pdMS_TO_TICKS(10));
+                if (!playMusicChunk(st)) vTaskDelay(pdMS_TO_TICKS(10));
                 continue;
             }
             if (!waiting) {
@@ -136,6 +186,17 @@ void player(void*) {
             writeSilence(50);  // let the amplifier wake before the first word
         }
         if (avail == 0) {  // a gap in the stream, or the end of it
+            if (playMusicChunk(st)) {
+                if (played) {  // the speech before it has ended
+                    Serial.printf("[audio] played %u ms, %u gaps\n", (unsigned)(played * 1000 / RATE),
+                                  (unsigned)underruns);
+                    played = underruns = 0;
+                }
+                idleSince = 0;
+                smooth *= 0.7f;
+                outLevel = (uint8_t)smooth;
+                continue;
+            }
             if (!idleSince) {
                 idleSince = millis();
                 underruns++;
@@ -156,12 +217,14 @@ void player(void*) {
             continue;
         }
         idleSince = 0;
-        const uint32_t n = avail > 256 ? 256 : avail;
+        musicOnly = false;
+        // 16 kHz speech, two bus frames per sample.
+        const uint32_t n = avail > 128 ? 128 : avail;
         const uint32_t t = tail.load();
         float sum = 0;
         for (uint32_t i = 0; i < n; i++) {
             const int16_t v = ring[(t + i) % RING];
-            st[2 * i] = st[2 * i + 1] = v;
+            upsample(v, st + 4 * i);
             sum += (float)v * v;
         }
         tail.store(t + n);
@@ -173,7 +236,7 @@ void player(void*) {
         outLevel = (uint8_t)smooth;
         soundMs = millis();
         size_t done;
-        i2s_write(PORT, st, n * 4, &done, portMAX_DELAY);
+        i2s_write(PORT, st, n * 8, &done, portMAX_DELAY);
     }
 }
 
@@ -198,11 +261,14 @@ bool begin() {
     pinMode(PIN_AMP, OUTPUT);
     digitalWrite(PIN_AMP, HIGH);
     ring = (int16_t*)ps_malloc(RING * sizeof(int16_t));
-    if (!ring) return false;
+    musicRing = (int16_t*)ps_malloc(MUSIC_QUEUE * sizeof(int16_t));
+    micBus = (int16_t*)ps_malloc(MIC_MAX_FRAMES * 2 * 4);
+    micWork = (int16_t*)ps_calloc(2 * (2 * HB_SPAN + 2 * MIC_MAX_FRAMES), sizeof(int16_t));
+    if (!ring || !musicRing || !micBus || !micWork) return false;
 
     i2s_config_t cfg = {};
     cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX | I2S_MODE_RX);
-    cfg.sample_rate = RATE;
+    cfg.sample_rate = BUS_RATE;
     cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
     cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
@@ -240,11 +306,28 @@ void setMic(bool on) {
     if (ready) write(0x17, on ? 0xBF : 0x00);  // ADC volume 0 dB, or muted
 }
 
+// Reads 2 x frames bus-rate frames and decimates both channels to 16 kHz with the half-band filter. The filter's
+// history carries over between calls (delay: HB_SPAN bus samples, under 0.5 ms).
 size_t readMic(int16_t* stereo, size_t frames, uint32_t waitMs) {
     if (!ready || !micOn) return 0;
+    if (frames > MIC_MAX_FRAMES) frames = MIC_MAX_FRAMES;
+    const size_t want = 2 * frames * 4;
     size_t got = 0;
-    i2s_read(PORT, stereo, frames * 4, &got, pdMS_TO_TICKS(waitMs));
-    return got / 4;
+    i2s_read(PORT, micBus, want, &got, pdMS_TO_TICKS(waitMs));
+    if (got != want) return 0;  // a short read only happens when the bus stalls; drop it
+    const size_t in = 2 * frames, carry = 2 * HB_SPAN, stride = carry + 2 * MIC_MAX_FRAMES;
+    for (int ch = 0; ch < 2; ch++) {
+        int16_t* w = micWork + ch * stride;
+        for (size_t i = 0; i < in; i++) w[carry + i] = micBus[2 * i + ch];
+        for (size_t m = 0; m < frames; m++) {
+            const int16_t* c = w + HB_SPAN + 2 * m;  // centre: HB_SPAN behind, so HB_SPAN ahead are there
+            float y = 0.5f * c[0];
+            for (int k = 0; k < HB; k++) y += HB_TAP[k] * (c[-(2 * k + 1)] + c[2 * k + 1]);
+            stereo[2 * m + ch] = (int16_t)(y > 32767.f ? 32767.f : y < -32768.f ? -32768.f : y);
+        }
+        memmove(w, w + in, carry * sizeof(int16_t));
+    }
+    return frames;
 }
 
 size_t play(const int16_t* mono, size_t n) {
@@ -262,7 +345,23 @@ void stop() {
     flushReq = true;
 }
 
-bool playing() { return ampOn || head.load() != tail.load(); }
+bool playing() { return (ampOn && !musicOnly) || head.load() != tail.load(); }
+
+size_t musicSpace() { return MUSIC_QUEUE - (musicHead.load() - musicTail.load()); }
+
+size_t playMusic(const int16_t* mono, size_t n) {
+    if (!ready) return 0;
+    const uint32_t h = musicHead.load();
+    const size_t space = musicSpace();
+    if (n > space) n = space;
+    for (size_t i = 0; i < n; i++) musicRing[(h + i) % MUSIC_QUEUE] = mono[i];
+    musicHead.store(h + n);
+    return n;
+}
+
+void stopMusic() { musicFlushReq = true; }
+
+uint32_t musicPlayedPos() { return musicTail.load(); }
 
 bool speaking() { return head.load() != tail.load() || millis() - soundMs < 200; }
 

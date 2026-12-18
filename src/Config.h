@@ -32,6 +32,8 @@ struct Config {
     String deviceName;             // for drop-in and announcements ("Kitchen"); empty = "Grok Bot" + id
     String houseCode;              // shared by the Grok Bots of one home; empty = drop-in and announcements off
     bool allowDropIn = true;       // others may drop in on this device
+    String musicUrl;               // YouTube Music bridge on the home cluster, e.g. http://10.0.0.20:30480; empty = none
+    String musicToken;             // this device's token for the bridge (grokbot_speaker: bridge/tools/new_device.py)
 
     // Glucose (from gluroo-display). Shared with the above: timezone, use24h, brightness, flip; the microphone is
     // Grok's (wakeWord / muted).

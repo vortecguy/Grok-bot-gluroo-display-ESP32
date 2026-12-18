@@ -51,6 +51,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | Reminders | "Remind me at 3 pm tomorrow to call the plumber" / "in 20 minutes". Kept in NVS; Grok announces them when due. |
 | Calendar | The Google Calendar "secret address in iCal format", pasted on the settings page. Read every 10 minutes (`src/Ics.*`, `src/Calendar.*`); Grok announces meetings `lead` minutes before (default 5) and answers "what's on my calendar". |
 | Smart home | **Smart Life / Tuya cloud:** a cloud project on platform.tuya.com (data center matching your app account's region) with the Smart Life app linked by QR code; paste its Access ID and Secret on the settings page. Grok lists devices, looks up what each accepts, and sends commands (`src/Tuya.*`). **Or Home Assistant:** URL + long-lived token; commands go to HA's conversation API (Assist). |
+| YouTube Music | "Play my liked songs", "play Hello by Adele", "play some Taylor Swift", "next song", "pause the music". Plays from a YouTube Music account through the bridge from the [grokbot_speaker](https://github.com/vortecguy/Grok-bot-speaker-ESP32) project (`bridge/`), which runs on a home server; each device's token picks the account. Music pauses while Grok talks, during alarms, drop-ins, announcements and the BG read-out, and carries on afterwards; chimes play over it. Hold the screen 1.5 s to pause it. Set the bridge address and this device's token on the settings page. |
 | Web search | xAI's `web_search` and `x_search` tools, on by default. |
 | Location | "Your town" on the settings page (e.g. Dallas, Texas) is given to Grok in every conversation, for weather and local questions. |
 | Memory | Each conversation with xAI starts from nothing, so the device keeps what should carry over (`src/Memory.*`, LittleFS on the `spiffs` partition). **Facts:** "remember that my dog is called Biscuit", or anything lasting you mention; Grok saves a short note with its `remember` tool and is given the notes at the start of every conversation (up to 40). "What do you remember about me?", "forget that". **The last conversation:** its transcript is kept, and read by Grok only when you ask to continue it. "Erase what Grok remembers" on the settings page deletes both. |
@@ -72,7 +73,8 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | `src/NetLock.h` | One background HTTPS request at a time |
 | `src/Grok.*` | Realtime client: `wss://api.x.ai/v1/realtime?model=grok-voice-latest`, 16 kHz PCM both ways, server VAD, discussion-mode timers |
 | `src/Wake.*` | The only microphone reader: "Hey Grok" detector when idle, capture buffer during a conversation (dropped while the speaker plays: no echo cancelling) |
-| `src/Audio.*` | ES8311 codec: mic in, streamed speech out (1-minute PSRAM ring), chimes |
+| `src/Audio.*` | ES8311 codec: mic in, streamed speech out (1-minute PSRAM ring), chimes, and a 4-second music queue that plays only while no speech is queued. The bus runs at 32 kHz for music; speech is interpolated up and the microphone decimated down, so the rest of the device works at 16 kHz |
+| `src/Music.*` | YouTube Music: the bridge calls behind Grok's music tools, and the streaming of raw PCM from the bridge into the music queue |
 | `src/Ui.*` | All drawing. **The agent's look is in the "Look" block and `drawAgent()`** |
 | `src/Panel.*`, `src/Touch.*` | Display (with a region push for animation) and touch |
 | `src/Config.*` | Settings in NVS |
@@ -97,7 +99,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 ## Secrets
 
 None are in this repository or the firmware. The xAI key, WiFi, Gluroo URL and token, Tuya Access ID/Secret,
-calendar address, Home Assistant token and house code are entered on the device's settings page and kept in its
+calendar address, Home Assistant token, house code and music token are entered on the device's settings page and kept in its
 NVS flash.
 
 ## Flash a release

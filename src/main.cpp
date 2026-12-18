@@ -34,6 +34,7 @@
 #include "Home.h"
 #include "Intercom.h"
 #include "Memory.h"
+#include "Music.h"
 #include "Tuya.h"
 #include "Panel.h"
 #include "RootCAs.h"
@@ -163,6 +164,12 @@ WiFiManagerParameter pDevName("devname", "This device's name, e.g. Kitchen", "",
 WiFiManagerParameter pHouse("house", "House code (blank keeps the saved one; - removes it and turns drop-in off)", "",
                             64, "type='password'");
 WiFiManagerParameter pDropIn("dropin", "Let the others drop in on this device (1 = yes)", "", 1);
+WiFiManagerParameter pMusicIntro(
+    "<hr><h3>YouTube Music</h3><p>The address of the music bridge on your home cluster and this device's token. "
+    "Each device's token picks the YouTube account it plays from.</p>");
+WiFiManagerParameter pMusicUrl("musurl", "Music bridge address, e.g. http://10.0.0.20:30480 (http only)", "", 100);
+WiFiManagerParameter pMusicTok("mustok", "Music token (blank keeps the saved one; - removes it)", "", 64,
+                               "type='password'");
 
 int clampInt(const char* s, int lo, int hi, int fallback);
 // The glucose data the screen draws from (a copy of the feed's, in PSRAM) and the basal schedule.
@@ -208,6 +215,8 @@ void fillParams() {
     pTuyaId.setValue(config.tuyaId.c_str(), pTuyaId.getValueLength());
     pTuyaSecret.setValue("", pTuyaSecret.getValueLength());
     pHaUrl.setValue(config.haUrl.c_str(), pHaUrl.getValueLength());
+    pMusicUrl.setValue(config.musicUrl.c_str(), pMusicUrl.getValueLength());
+    pMusicTok.setValue("", pMusicTok.getValueLength());
     pHaToken.setValue("", pHaToken.getValueLength());
     pDevName.setValue(config.deviceName.c_str(), pDevName.getValueLength());
     pHouse.setValue("", pHouse.getValueLength());
@@ -412,8 +421,16 @@ void onSaveParams() {
     if (house == "-") config.houseCode = "";
     else if (house.length()) config.houseCode = house;
     config.allowDropIn = clampInt(pDropIn.getValue(), 0, 1, config.allowDropIn);
+    String musUrl = pMusicUrl.getValue();
+    musUrl.trim();
+    config.musicUrl = musUrl;
+    String musTok = pMusicTok.getValue();
+    musTok.trim();
+    if (musTok == "-") config.musicToken = "";
+    else if (musTok.length()) config.musicToken = musTok;
     const bool glucoseSource = saveGlucoseParams();
     config.save();
+    music::configure(config.musicUrl, config.musicToken);
     applyGlucose(glucoseSource);
     applyIntercom();
     calendar::setUrl(config.calendarUrl);
@@ -529,6 +546,7 @@ void talk(const String& prompt = String()) {
     s.followUpSec = config.followUpSec;
     s.webSearch = config.webSearch;
     s.chimes = config.chimes;
+    music::suspend();  // the music waits until the conversation is over
     grok::start(s);
 }
 
@@ -679,7 +697,9 @@ void handleTouch() {
         }
     } else if (wasDown && !longDone) {
         const int dx = x1 - x0, dy = y1 - y0;
-        if (appliedBrightness == 0) {  // backlight off at night: a touch only lights the screen for 15 s
+        if (music::active() && millis() - downMs >= 1500 && abs(dx) < 30 && abs(dy) < 30) {
+            music::stopByUser();  // hold still 1.5 s (less than the 6 s for the hotspot): the music pauses
+        } else if (appliedBrightness == 0) {  // backlight off at night: a touch only lights the screen for 15 s
             wakeUntilMs = millis() + 15000;
         } else if (showingGlucose && abs(dx) >= 50 && abs(dx) > 2 * abs(dy)) {
             gview::swipe(dx > 0, y0);
@@ -942,6 +962,8 @@ void setup() {
     glucose::begin();
     gview::begin();
     glucosetools::begin();
+    music::begin();
+    music::configure(config.musicUrl, config.musicToken);
     if (void* m = heap_caps_malloc(sizeof(glucose::Data), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) glu = new (m) glucose::Data();
     applyGlucose(false);
     calendar::setUrl(config.calendarUrl);
@@ -971,7 +993,7 @@ void setup() {
           &pGlIntro, &pUrl, &pToken, &pMmol, &pLow, &pHigh, &pUlow, &pUhigh, &pStale, &pTreat, &pIob, &pIsf, &pCr,
           &pCarbMin, &pCPeak, &pIDia, &pIPeak, &pSched, &pFuture, &pForecastWarn, &pForecast, &pHistIdle,
           &pCalIntro, &pCal, &pLead, &pTuyaIntro, &pTuyaDc, &pTuyaId, &pTuyaSecret, &pHaIntro, &pHaUrl, &pHaToken,
-          &pIcIntro, &pDevName, &pHouse, &pDropIn}) {
+          &pIcIntro, &pDevName, &pHouse, &pDropIn, &pMusicIntro, &pMusicUrl, &pMusicTok}) {
         wm.addParameter(p);
     }
     const char* menu[] = {"param", "wifi", "info", "restart"};
@@ -1063,6 +1085,8 @@ void loop() {
         else if (!voice::sayGlucose(*glu)) Serial.println("[voice] not now: the speaker is busy, or the volume is 0");
     }
     applyBrightness();
+    // Music only while nothing else needs the speaker or microphone for long; chimes play over it.
+    music::loop(!grokBusy() && !voice::speaking());
     assistant::loop();
     intercom::loop(onMainScreen() && !grok::active(), !config.muted);
     {

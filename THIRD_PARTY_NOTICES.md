@@ -66,5 +66,5 @@ Tuya's cloud).
 ## Online services
 
 Grok is xAI's service, used through its realtime voice API with your own API key and under xAI's terms. Gluroo,
-Google Calendar, Tuya and Home Assistant are reached with your own accounts. None of them is part of this project,
+Google Calendar, Tuya, YouTube Music (through your own bridge) and Home Assistant are reached with your own accounts. None of them is part of this project,
 and none of them endorses it.
