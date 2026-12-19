@@ -34,7 +34,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | Tap the clock | Reads the BG, trend, age and IOB out loud from recorded clips (`src/Voice.*`, ADPCM in `src/voice/voice.bin`), through Grok's audio queue. Double tap shows the settings address. |
 | Asking Grok | Two tools, offered only with a link set (`src/GlucoseTools.*`). `glucose` gives Grok current or stale, the range against your targets, the trend, minutes old, IOB and carbs in the last 3 h, **and deliberately no number**. `say_glucose` plays the clip read-out, and Grok's short reply follows it. Grok is told never to say or guess a glucose value and to give no dosing advice. |
 | Memory and network | Glucose fetches pause during a conversation and catch up after. Background HTTPS (glucose, calendar, the key check) takes turns (`src/NetLock.h`), and TLS buffers live in PSRAM. |
-| Settings | One page in sections: Grok; Clock, screen and sound; Glucose (with the forecast warning); Home; Intercom. A unit that ran Gluroo Display keeps its glucose settings. |
+| Settings | One page in sections: Grok; Clock, screen and sound; Glucose (with the forecast warning); Home; Intercom; YouTube Music. A unit that ran Gluroo Display keeps its glucose settings. |
 
 ## Grok
 
@@ -103,12 +103,20 @@ NVS flash.
 
 ## Flash a release
 
-Each release has `GrokBot-Glucose-<version>-full.bin` (bootloader, partitions and app, flashed at 0x0) and
+Download the files from [Releases](../../releases/latest). Each release has `GrokBot-Glucose-<version>-full.bin` (bootloader, partitions and app, flashed at 0x0) and
 `-app.bin` (the app alone, for 0x10000, which keeps saved settings). The full image erases the saved WiFi and keys:
 
 ```sh
 esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.1.0-full.bin
 ```
+
+## Making a release
+
+Set `GROKBOT_VERSION` in `platformio.ini`, write the notes in `docs/releases/v<version>.md`, commit, then push a
+tag: `git tag v0.2.0 && git push origin v0.2.0`. GitHub Actions (`.github/workflows/firmware.yml`) builds the
+files with `tools/make-release.sh` and publishes the release. The same script works locally:
+`PIO="$HOME/.local/bin/uvx --from platformio pio" tools/make-release.sh v0.2.0` writes them to `release/`.
+Every push to `main` is also built, so a commit that doesn't compile shows a red cross on GitHub.
 
 ## Build and flash
 
@@ -136,6 +144,12 @@ Testing with one board: run a computer as a second device with `tools/intercom/p
 `contend` command makes the computer claim each "Hey Grok" at a chosen strength.
 
 ## Found on the hardware
+
+- **Busy waits starve core 0.** `HTTPClient::writeToStream` waits for data in `Stream::timedRead`, which never
+  sleeps. With music and the echo canceller on core 0, the 3.5 MB calendar arrived slowly enough that the calendar
+  task spun for seconds, the idle task never ran and the task watchdog reset the board. Downloads now read what
+  has arrived and sleep 5 ms otherwise (`src/Calendar.cpp`, as `gluroo::readBody`). The microphone task stays on
+  core 0: on core 1, Grok's TLS handshake held it up for 1.5 s and the start of the request would be lost.
 
 - **Partial screen updates must be whole panel rows.** The ST77922 garbles a window narrower than the panel,
   so `panel::pushRegion` sends the landscape column band 116..363 as full-width portrait rows.

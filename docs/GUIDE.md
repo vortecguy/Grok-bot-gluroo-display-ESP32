@@ -40,8 +40,10 @@ About 30 minutes, with a computer for the first step only.
 | **WiFi** | A 2.4 GHz network. 5 GHz-only networks and networks with a sign-in page don't work. |
 | **xAI API key** | From [console.x.ai](https://console.x.ai), with credit on the account. Conversations are billed by xAI. |
 | **Gluroo** | Set up for the person you follow, with **Global Connect** turned on: the Nightscout URL (`https://xxxxxxxx.ns.gluroo.com`) and access token from Gluroo → Settings → Global Connect → Nightscout. |
+| **Smart home** (optional) | [Home Assistant](https://www.home-assistant.io) on your network, with the devices you want Grok to control exposed to its voice assistant (Assist). Smart Life lights and plugs come in through Home Assistant's Tuya integration. |
+| **Music** (optional) | The YouTube Music bridge from the [Grok Bot speaker project](https://github.com/vortecguy/Grok-bot-speaker-ESP32) running on a computer or server at home, and a YouTube Music account. |
 
-Keep the key, URL and token private: they are entered on the device's settings page only.
+Keep the key, URL and tokens private: they are entered on the device's settings page only.
 
 ### 1. Flash the firmware
 
@@ -77,7 +79,14 @@ WiFi.
 3. Under **Glucose**, paste the Gluroo URL and access token, and check the targets. Enter the correction factor,
    carb ratio and basal schedule only if you want the estimate, the insulin curve and the forecast, and use your
    own values.
-4. **Save.**
+4. Optional, under **Home**: the Home Assistant address (as you open it in a browser, e.g.
+   `http://homeassistant.local:8123`) and a long-lived access token. Make the token in Home Assistant: your
+   profile → **Security** → **Long-lived access tokens** → **Create token**. Then, in Home Assistant, open
+   **Settings → Voice assistants → Expose** and expose the lights, plugs and other devices Grok may control.
+5. Optional, under **YouTube Music**: the bridge's address (e.g. `http://192.168.1.20:30480`) and this device's
+   music token. Whoever runs the bridge makes a token for each device; the token picks which YouTube Music account
+   it plays from.
+6. **Save.**
 
 Within a minute the glucose screen appears. Without a Gluroo link the device is a plain Grok Bot, with Grok's
 screen as home.
@@ -129,6 +138,9 @@ ends (your voice is being sent to xAI), and red with a slash when muted.
 | **Tap the microphone** | Mutes or unmutes "Hey Grok". Remembered after a power cut. |
 | **Tap anywhere else** (the BG box too) | Ends the conversation and goes back to the glucose screen. |
 | **Any tap while a timer rings** | Silences it. |
+
+**While music plays:** hold a finger still on the screen for 1.5 seconds to pause it. "Hey Grok, resume the music"
+picks it up again where it stopped.
 
 **Anywhere:** hold still for 6 seconds to open the WiFi setup hotspot. If the screen is dimmed to off at night,
 the first touch only lights it for 15 seconds.
@@ -350,4 +362,8 @@ again: leave the box blank to keep the saved one, or type `-` to remove it. Save
 | Grok says it can't connect | The internet or xAI is down, or the xAI account is out of credit. |
 | Another unit answered | With several Grok Bots, the one that heard you best answers. Speak towards the one you want. |
 | No sound | Check the speaker is plugged into **SPEAKER** and the volume isn't 0. |
+| Grok says it can't find a device, or the smart home isn't set up | Check the Home Assistant address and token under **Home**, and that the device is exposed to Assist in Home Assistant (**Settings → Voice assistants → Expose**). Use the name Home Assistant knows it by. |
+| Grok says music isn't set up, or the bridge can't be reached | Check the bridge address and music token under **YouTube Music**, and that the bridge is running. The device reaches it over plain http, so both must be on the same home network. |
+| Music stops for a few seconds between songs, or after a conversation | The bridge is fetching the next song or finding its place again. It can take up to about 15 seconds. |
+| Music doesn't come back after an alarm, drop-in or announcement | It does come back once those end, after a moment. If it doesn't, say "Hey Grok, resume the music". |
 | Settings page won't open | Use the IP address shown by double tapping the clock, from the same WiFi. |

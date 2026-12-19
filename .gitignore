@@ -7,3 +7,8 @@ test/host/build/
 secrets.h
 .vscode/
 __pycache__/
+# Local tool state, never part of the project
+.claude/
+proxmox-jobs.sqlite3*
+# Release builds (tools/make-release.sh)
+/release/

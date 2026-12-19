@@ -24,6 +24,12 @@ Grok Bot Glucose was made by [vortecguy](https://github.com/vortecguy) by joinin
 
 - "Hey Grok" was trained with **[microWakeWord](https://github.com/kahrendt/microWakeWord)** (Kevin Ahrendt) on voices from the **[Piper sample generator](https://github.com/rhasspy/piper-sample-generator)** (Michael Hansen), and runs on **TensorFlow Lite Micro** with Espressif's **esp-tflite-micro** and **ESP-NN**.
 
+## Where it comes from
+
+- **[Grok Bot](https://github.com/vortecguy/Grok-bot-ESP32)** (display edition) on the same board: the assistant, its screen, the wake word, timers, reminders, calendar, memory, drop-in and announcements. This firmware started as a copy of it.
+- **[Gluroo Display](https://github.com/vortecguy/gluroo-display)**: the glucose screen, the Gluroo fetch, the stale-data rules and the spoken BG, brought across unchanged.
+- **[Grok Bot speaker](https://github.com/vortecguy/Grok-bot-speaker-ESP32)**: YouTube Music, its bridge, and the echo canceller set-up.
+
 ## Sister project
 
 - **[GlucoCube](https://github.com/vortecguy/glucocube)**: Dexcom glucose on an $11 Smart Weather Clock. Gluroo Display started from its glucose model, Nightscout parsing, root certificates and stale-data rules.
@@ -37,6 +43,7 @@ Built on the Arduino core for the ESP32 (Espressif), with:
 - **ArduinoJson** (Benoit Blanchon): reading Gluroo's and xAI's messages.
 - **QR Code generator** (Project Nayuki): the setup and sign-in QR codes.
 - **WiFiManager** (tzapu): the setup hotspot and the settings page.
+- **SpeexDSP** (Xiph.Org Foundation, Jean-Marc Valin and others): the echo canceller that lets "Hey Grok" be heard over music.
 
 Licenses and copyrights: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
