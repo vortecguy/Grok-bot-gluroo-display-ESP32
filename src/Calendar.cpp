@@ -69,6 +69,7 @@ bool fetch() {
     HTTPClient http;
     http.setTimeout(20000);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    http.useHTTP10(true);  // no chunked encoding: the body is read straight off the connection (below)
     if (!http.begin(tls, u)) {
         setStatus("the calendar address isn't a valid https link");
         return true;
@@ -83,10 +84,36 @@ bool fetch() {
     }
     ics::Parser parser(now - 86400, now + 8 * 86400);
     Sink sink(parser);
-    const int wrote = http.writeToStream(&sink);
+    // Read what has arrived and sleep 5 ms when nothing has. HTTPClient::writeToStream waits for data by spinning
+    // (Stream::timedRead), and on a busy core (music, the echo canceller) a slow download kept the idle task from
+    // running for 5 s: the task watchdog reset the board.
+    const int length = http.getSize();  // -1 when the server doesn't say: read until it closes
+    WiFiClient* s = http.getStreamPtr();
+    static uint8_t chunk[1024];
+    size_t got = 0;
+    uint32_t last = millis();
+    bool stalled = false;
+    while (s && (length < 0 || got < (size_t)length)) {
+        const int a = s->available();
+        if (a > 0) {
+            const int n = s->read(chunk, std::min((size_t)a, sizeof chunk));
+            if (n > 0) {
+                sink.write(chunk, n);
+                got += n;
+                last = millis();
+                continue;
+            }
+        }
+        if (!s->connected()) break;
+        if (millis() - last > 20000) {
+            stalled = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
     http.end();
-    if (wrote < 0) {
-        setStatus("calendar download broke off (" + HTTPClient::errorToString(wrote) + ")");
+    if (stalled || (length > 0 && got < (size_t)length)) {
+        setStatus("calendar download broke off after " + String(got / 1024) + " KB");
         return false;
     }
     std::vector<ics::Event> ev = parser.finish();

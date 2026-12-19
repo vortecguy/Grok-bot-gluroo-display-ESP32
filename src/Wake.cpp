@@ -304,6 +304,8 @@ bool begin() {
     if (!cap) return false;
     if (!echo::begin()) Serial.println("[echo] no memory for the echo canceller");
     const bool model = loadModel();  // without it the microphone still works for tap-to-talk
+    // Core 0. Not core 1: there Grok's TLS handshake after "Hey Grok" held this task up for 1.5 s, which loses the
+    // start of the request (the capture buffer only fills if this task keeps reading).
     xTaskCreatePinnedToCore(listen, "mic", 8192, nullptr, 3, nullptr, 0);
     return model;
 }
