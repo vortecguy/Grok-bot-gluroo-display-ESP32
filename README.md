@@ -74,6 +74,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | `src/Grok.*` | Realtime client: `wss://api.x.ai/v1/realtime?model=grok-voice-latest`, 16 kHz PCM both ways, server VAD, discussion-mode timers |
 | `src/Wake.*` | The only microphone reader: "Hey Grok" detector when idle (over music, on the echo-cancelled signal), capture buffer during a conversation (dropped while Grok or a chime plays) |
 | `src/Audio.*` | ES8311 codec: mic in (left) with the DAC's own output looped back (right), streamed speech out (1-minute PSRAM ring), chimes, and a 4-second music queue that plays only while no speech is queued. The bus runs at 32 kHz for music; speech is interpolated up and the microphone decimated down, so the rest of the device works at 16 kHz |
+| `src/Firmware.*`, `include/FirmwareHtml.h` | Updates over WiFi: the `/firmware` page, the trial and going back, automatic updates from the release feed |
 | `src/Music.*` | YouTube Music: the bridge calls behind Grok's music tools, and the streaming of raw PCM from the bridge into the music queue |
 | `src/Echo.*` | SpeexDSP echo canceller (PSRAM, 20 ms filter), run only while music plays |
 | `src/Ui.*` | All drawing. **The agent's look is in the "Look" block and `drawAgent()`** |
@@ -110,11 +111,31 @@ Download the files from [Releases](../../releases/latest). Each release has `Gro
 esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.1.0-full.bin
 ```
 
+## Updates over WiFi
+
+Once it runs this firmware, there's no need for USB again. **Update firmware** in the settings page's menu opens
+`/firmware`. It shows the version, offers a newer release with a **Download and install** button, and takes an
+`-app.bin` picked by hand. It also has **Automatic updates** (off until you turn them on). With them on, the display
+checks once after it starts and once a day at the hour set (3 AM by default), and installs a newer release when
+nothing is going on: no conversation, music, call or alarm. To have the most memory free for the download, it
+restarts first and installs early in the next start-up.
+
+Every update is checked before the display restarts into it. It has to be an ESP32-S3 app image that carries
+this firmware's ID text, and a download has to match the size and SHA-256 that were published with it. A new version
+starts on trial. If it crashes, or isn't online with the glucose fetched within 10 minutes, the display goes back to
+the previous version by itself. An automatic update that went back isn't tried again; the next release is.
+Settings are kept throughout.
+
+The releases are read from the project site, `https://vortecguy.github.io/Grok-bot-gluroo-display-ESP32/firmware/latest.json`,
+which the release workflow publishes with GitHub Pages (`src/Firmware.*`, `include/FirmwareHtml.h`).
+
 ## Making a release
 
 Set `GROKBOT_VERSION` in `platformio.ini`, write the notes in `docs/releases/v<version>.md`, commit, then push a
 tag: `git tag v0.2.0 && git push origin v0.2.0`. GitHub Actions (`.github/workflows/firmware.yml`) builds the
-files with `tools/make-release.sh` and publishes the release. The same script works locally:
+files with `tools/make-release.sh`, publishes the release, then deploys the update feed (`firmware/latest.json` and
+the app file) to GitHub Pages, where the displays find it. The repository's Pages source must be **GitHub Actions**,
+and the `github-pages` environment must allow `v*` tags to deploy. The same script works locally:
 `PIO="$HOME/.local/bin/uvx --from platformio pio" tools/make-release.sh v0.2.0` writes them to `release/`.
 Every push to `main` is also built, so a commit that doesn't compile shows a red cross on GitHub.
 

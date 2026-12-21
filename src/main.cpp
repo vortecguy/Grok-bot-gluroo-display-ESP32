@@ -26,6 +26,7 @@
 #include "Audio.h"
 #include "Calendar.h"
 #include "Config.h"
+#include "Firmware.h"
 #include "GlucoseFeed.h"
 #include "GlucoseTools.h"
 #include "GlucoseView.h"
@@ -910,6 +911,17 @@ void* tlsCalloc(size_t n, size_t size) {
 }
 void tlsFree(void* p) { heap_caps_free(p); }
 
+// While firmware installs: the Connecting screen with what is happening under the agent.
+void showUpdate(const char* title, const char* line) {
+    if (!frame || !frame->getBuffer()) return;
+    ui::View v;
+    v.screen = ui::Screen::Connecting;
+    v.title = title;
+    v.line1 = line;
+    ui::draw(*frame, u8, v, millis());
+    panel::push(frame->getBuffer(), config.flip);
+}
+
 void setup() {
     mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);
     Serial.begin(115200);
@@ -924,6 +936,8 @@ void setup() {
     Serial.printf("[touch] %s\n", touch::begin() ? "ok" : "not answering");
 
     config.load();
+    // An automatic update restarted for this: install it now, before the rest takes its memory (restarts into it).
+    firmware::installPending(showUpdate);
     audio::setVolume(config.volume);
     Serial.printf("[audio] %s\n", audio::begin() ? "ok" : "codec not answering");
     Serial.printf("[wake] %s\n", wake::begin() ? "ready" : "model not available (tap to talk still works)");
@@ -972,9 +986,11 @@ void setup() {
           &pIcIntro, &pDevName, &pHouse, &pDropIn, &pMusicIntro, &pMusicUrl, &pMusicTok}) {
         wm.addParameter(p);
     }
-    const char* menu[] = {"param", "wifi", "info", "restart"};
-    wm.setMenu(menu, 4);
-    wm.setParamsPage(true);
+    wm.setParamsPage(true);  // before setMenu(): it sets a menu of its own
+    const char* menu[] = {"param", "wifi", "info", "custom", "restart"};
+    wm.setMenu(menu, 5);
+    wm.setCustomMenuHTML("<form action='/firmware' method='get'><button>Update firmware</button></form><br/>\n");
+    wm.setWebServerCallback([] { firmware::addRoutes(*wm.server, showUpdate); });
     wm.setTitle("Grok Bot");
     wm.setSaveParamsCallback(onSaveParams);
     wm.setConfigPortalBlocking(false);
@@ -1076,10 +1092,31 @@ void loop() {
         online = false;
         grok::end();
     }
-    if (keyCheckPending && online) {
-        keyCheckPending = false;
-        keyState = checkKey(config.apiKey);
-        forceFull = true;
+    // The "signed in" check, in a task of its own: it waits its turn for HTTPS behind the calendar, whose download
+    // after starting takes about 35 s, and the screen, touch and settings page stood still meanwhile.
+    {
+        static volatile bool checking = false, done = false;
+        static volatile KeyState result = KeyState::Unknown;
+        static String key;
+        if (keyCheckPending && online && !checking) {
+            keyCheckPending = false;
+            checking = true;
+            key = config.apiKey;
+            auto run = [](void*) {
+                result = checkKey(key);
+                done = true;
+                vTaskDelete(nullptr);
+            };
+            if (xTaskCreatePinnedToCore(run, "keycheck", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
+                result = checkKey(key);
+                done = true;
+            }
+        }
+        if (done) {
+            done = checking = false;
+            keyState = result;
+            forceFull = true;
+        }
     }
 
     handleTouch();
@@ -1124,5 +1161,11 @@ void loop() {
         }
     }
     if (glu) glucose::take(*glu, gluSeen);  // new glucose data, if the feed has any
+    // Firmware updates: a new version keeps itself once it is online and has fetched the glucose (when a link is
+    // set); an automatic update installs only when nothing is going on.
+    firmware::loop(online && (!glucose::configured() || (glu && glu->haveResult)),
+                   online && !grok::active() && !music::active() && !intercomBusy() && !assistant::ringing() &&
+                       !audio::playing() && !voice::speaking() && !wm.getConfigPortalActive(),
+                   showUpdate);
     render();
 }

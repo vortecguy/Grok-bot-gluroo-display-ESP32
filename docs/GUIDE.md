@@ -345,7 +345,17 @@ again: leave the box blank to keep the saved one, or type `-` to remove it. Save
 | | Return to now after | Seconds after looking back (10–3600). | 60 |
 | Home | Calendar, Home Assistant | See the [README](../README.md#features). | — |
 | Music | Music bridge address, music token | From whoever runs the bridge; the token picks the YouTube account. | — |
+| Updates | Automatic updates, hour | On the **Update firmware** page (in the settings menu), not here. Installs new releases by itself when idle; see below. | off, 3 AM |
 | Intercom | Device name, house code, allow drop-in | Give every Grok Bot in the home a name and the same house code. | — |
+
+## Updating
+
+Open the settings page and choose **Update firmware**. If a newer release is out, press **Download and install**;
+the display restarts into it in about a minute, and keeps your settings. To have it update itself, tick
+**Install new releases by itself** on the same page. It checks every day at the hour you pick, and once after it
+starts. It installs only when it isn't talking, playing music, in a call or ringing an alarm, so it may wait
+until later. While it installs, the screen says **Updating to v…** with the progress. If a new version doesn't
+work, the display goes back to the one before by itself within 10 minutes.
 
 ## Troubleshooting
 

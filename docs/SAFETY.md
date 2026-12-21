@@ -136,6 +136,7 @@ or the estimate.
 | Home Assistant | Your smart home commands | When you ask Grok to control them, if set |
 | Your music bridge | What you ask to play, and this device's token; the bridge then reaches YouTube Music with its account | When you ask for music, and while it plays |
 | Other Grok Bots on your network | Drop-in audio, announcements and wake word claims, encrypted with your house code | When used |
+| GitHub Pages (`vortecguy.github.io`) | A request for the newest release (`latest.json`), and its download when one is installed. Nothing about you or your readings | When automatic updates are on, once after starting and once a day; and from your browser when you open the update page |
 | `pool.ntp.org`, `time.google.com` | Time requests | Now and then |
 
 - **The microphone.** "Hey Grok" is recognised on the device itself. Until it is heard, sound goes straight into the

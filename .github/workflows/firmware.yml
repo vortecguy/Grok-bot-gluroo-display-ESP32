@@ -1,8 +1,10 @@
 name: firmware
 
 # Every push and pull request: the firmware must build.
-# A pushed v* tag (git tag v0.2.0 && git push origin v0.2.0): builds the release files with tools/make-release.sh
-# and publishes them as a GitHub release, with docs/releases/<tag>.md as its notes.
+# A pushed v* tag (git tag v0.2.0 && git push origin v0.2.0): builds the release files with tools/make-release.sh,
+# publishes them as a GitHub release, with docs/releases/<tag>.md as its notes, and deploys the update feed
+# (firmware/latest.json and the app file) to GitHub Pages, where the displays' update page and automatic updates
+# find it. Pages must be set to "GitHub Actions" in the repository's settings.
 on:
   push:
     branches: [main]
@@ -51,5 +53,23 @@ jobs:
         run: |
           notes="docs/releases/$GITHUB_REF_NAME.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$GITHUB_REF_NAME" release/"$GITHUB_REF_NAME"/* \
+          dir="release/$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" "$dir"/*.bin "$dir"/SHA256SUMS.txt \
             --title "Grok Bot Glucose $GITHUB_REF_NAME" --verify-tag "$@"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: release/${{ github.ref_name }}/site
+
+  # The update feed. Only after the release is out, so the displays never see a version that has no release.
+  feed:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
