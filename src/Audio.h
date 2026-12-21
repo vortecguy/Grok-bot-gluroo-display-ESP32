@@ -44,6 +44,8 @@ constexpr uint32_t MUSIC_QUEUE = MUSIC_RATE * 4;  // samples
 size_t playMusic(const int16_t* mono, size_t samples);  // returns the samples accepted
 size_t musicSpace();
 void stopMusic();           // drop the queued music, at once
+void setMusicGain(uint8_t percent);  // 100 = as streamed; lower ducks it (under a conversation)
+void holdMusic(bool hold);  // true: queued music waits, so the stream backs up instead of playing
 uint32_t musicPlayedPos();  // music samples that have gone to the speaker since start-up
 
 }  // namespace audio

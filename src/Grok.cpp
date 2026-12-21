@@ -24,7 +24,6 @@ constexpr size_t SEND_SAMPLES = audio::RATE / 10;   // 100 ms per input_audio_bu
 constexpr int32_t MIC_GAIN = 8;                       // applied to what is sent to Grok (see pumpMic)
 constexpr uint32_t CONNECT_TIMEOUT_MS = 12000;
 constexpr uint32_t SETUP_TIMEOUT_MS = 4000;         // session.updated; audio waits in the capture buffer
-constexpr uint32_t FIRST_TURN_TIMEOUT_MS = 8000;    // nothing said after the wake word
 constexpr uint32_t THINK_TIMEOUT_MS = 30000;
 constexpr uint32_t STALL_TIMEOUT_MS = 30000;      // an answer under way but nothing heard from xAI and nothing to play
 // xAI sends a "ping" message every 10 s. Nothing at all for this long: the connection is dead even if TLS hasn't
@@ -614,7 +613,7 @@ void run(void*) {
             xSemaphoreGive(lock);
             sendPrompt(t);
         } else if (s == State::Listening && !speakingUser) {
-            const uint32_t limit = heardAny ? cur.followUpSec * 1000UL : FIRST_TURN_TIMEOUT_MS;
+            const uint32_t limit = heardAny ? cur.followUpSec * 1000UL : cur.firstTurnSec * 1000UL;
             if (inPhase > limit && !(cur.keepOpen && cur.keepOpen())) finish(false);
         } else if (s == State::Thinking && inPhase > THINK_TIMEOUT_MS) {
             setError("Grok didn't answer");

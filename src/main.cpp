@@ -165,6 +165,7 @@ WiFiManagerParameter pMusicTok("mustok", "Music token (blank keeps the saved one
 
 int clampInt(const char* s, int lo, int hi, int fallback);
 uint32_t micLogUntil = 0;  // serial "m": log the echo canceller until then
+constexpr uint8_t MUSIC_DUCK_PCT = 20;  // the music's volume while Grok listens
 // The glucose data the screen draws from (a copy of the feed's, in PSRAM) and the basal schedule.
 glucose::Data* glu = nullptr;
 uint32_t gluSeen = 0;
@@ -524,7 +525,12 @@ void talk(const String& prompt = String()) {
     s.followUpSec = config.followUpSec;
     s.webSearch = config.webSearch;
     s.chimes = config.chimes;
-    music::suspend();  // the music waits until the conversation is over
+    // Over music the conversation ducks it (see the loop), and the waits are shorter: 5 s for the first words
+    // (often "Hey Grok" was only to interrupt) and for a follow-up after an answer, then it is back at full volume.
+    if (music::active()) {
+        s.firstTurnSec = 5;
+        if (s.followUpSec > 5) s.followUpSec = 5;
+    }
     grok::start(s);
 }
 
@@ -1126,8 +1132,18 @@ void loop() {
         else if (!voice::sayGlucose(*glu)) Serial.println("[voice] not now: the speaker is busy, or the volume is 0");
     }
     applyBrightness();
-    // Music only while nothing else needs the speaker or microphone for long; chimes play over it.
-    music::loop(!grokBusy() && !voice::speaking());
+    // Music. A conversation ducks it rather than stopping it, so it carries on at once afterwards (restarting the
+    // stream means the bridge fetching and decoding the song again, about 15 s): half volume while Grok listens
+    // (the echo canceller keeps it out of what is sent), held while Grok thinks and answers and during the BG
+    // read-out, the stream left open. Alarms, drop-ins, announcements and notices stop it; chimes play over it.
+    {
+        const bool convo = grok::active();
+        const grok::State gs = grok::state();
+        audio::setMusicGain(convo ? MUSIC_DUCK_PCT : 100);
+        audio::holdMusic((convo && (gs == grok::State::Thinking || gs == grok::State::Speaking)) || voice::speaking());
+        music::loop(!intercomBusy() && !assistant::ringing() && gs != grok::State::Error &&
+                    (int32_t)(noticeUntil - millis()) <= 0);
+    }
     assistant::loop();
     intercom::loop(onMainScreen() && !grok::active(), !config.muted);
     {

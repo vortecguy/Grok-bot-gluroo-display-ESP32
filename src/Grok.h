@@ -24,6 +24,7 @@ struct Session {
     String voice;
     String instructions;
     uint8_t followUpSec = 16;
+    uint8_t firstTurnSec = 8;  // nothing said after the wake word for this long: hang up
     bool webSearch = true;
     bool chimes = true;
     String functions;  // JSON array of function tools Grok may call (see assistant::functionsJson)

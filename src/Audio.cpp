@@ -63,6 +63,8 @@ int16_t* micBus = nullptr;   // one read of bus-rate frames (PSRAM)
 int16_t* micWork = nullptr;  // per channel: 2*HB_SPAN samples carried over, then the new ones (PSRAM)
 volatile uint32_t soundMs = 0;
 volatile uint32_t musicMs = 0;  // millis() when music last went to the speaker
+volatile uint8_t musicGain = 100;  // percent, for ducking under a conversation
+volatile bool musicHeld = false;   // queued music waits (the stream stays open)
 volatile uint8_t outLevel = 0;
 
 // DAC volume (register 0x32, 0.5 dB steps, 0xBF = 0 dB): 100% is 0 dB, each percent 0.3 dB less (1% = -30 dB).
@@ -137,11 +139,16 @@ void ampOff() {
 // word's echo check (soundMs) or the animation, and never a gap in the speech.
 bool playMusicChunk(int16_t* st) {
     if (musicFlushReq.exchange(false)) musicTail.store(musicHead.load());
+    if (musicHeld) return false;
     const uint32_t music = musicHead.load() - musicTail.load();
     if (music == 0) return false;
     const uint32_t n = music > 256 ? 256 : music;
     const uint32_t t = musicTail.load();
-    for (uint32_t i = 0; i < n; i++) st[2 * i] = st[2 * i + 1] = musicRing[(t + i) % MUSIC_QUEUE];
+    const int32_t g = musicGain;
+    for (uint32_t i = 0; i < n; i++) {
+        const int16_t v = musicRing[(t + i) % MUSIC_QUEUE];
+        st[2 * i] = st[2 * i + 1] = g >= 100 ? v : (int16_t)((int32_t)v * g / 100);
+    }
     musicTail.store(t + n);
     if (!ampOn) {
         digitalWrite(PIN_AMP, LOW);
@@ -365,6 +372,10 @@ size_t playMusic(const int16_t* mono, size_t n) {
 }
 
 void stopMusic() { musicFlushReq = true; }
+
+void setMusicGain(uint8_t percent) { musicGain = percent > 100 ? 100 : percent; }
+
+void holdMusic(bool hold) { musicHeld = hold; }
 
 uint32_t musicPlayedPos() { return musicTail.load(); }
 
