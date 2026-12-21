@@ -36,7 +36,7 @@ mkdir -p "$out"
     --flash_mode dio --flash_freq 80m --flash_size 16MB \
     0x0 "$build/bootloader.bin" 0x8000 "$build/partitions.bin" 0xe000 "$boot_app0" 0x10000 "$build/firmware.bin"
 cp "$build/firmware.bin" "$out/$name-app.bin"
-strings -a "$out/$name-app.bin" | grep -q 'GROKBOT-GLUCOSE-FIRMWARE-ID:' ||
+grep -aq 'GROKBOT-GLUCOSE-FIRMWARE-ID:' "$out/$name-app.bin" ||
     { echo "The firmware lacks its ID text: the update page would refuse it" >&2; exit 1; }
 (cd "$out" && shasum -a 256 ./*.bin | sed 's# \./# #' >SHA256SUMS.txt)
 

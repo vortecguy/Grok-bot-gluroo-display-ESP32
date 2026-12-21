@@ -108,7 +108,7 @@ Download the files from [Releases](../../releases/latest). Each release has `Gro
 `-app.bin` (the app alone, for 0x10000, which keeps saved settings). The full image erases the saved WiFi and keys:
 
 ```sh
-esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.1.0-full.bin
+esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.2.0-full.bin
 ```
 
 ## Updates over WiFi
