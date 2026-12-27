@@ -50,3 +50,12 @@ glucose: build/glucose_preview
 build/glucose_preview: glucose_preview.cpp $(ROOT)/src/Render.cpp $(ROOT)/src/Render.h $(ROOT)/src/Glucose.h $(ROOT)/src/Treatments.h $(ROOT)/src/Basal.h | build
 	cc -O1 -I"$(U8)" -c "$(U8)/u8g2_fonts.c" -o build/u8g2_fonts.o
 	$(CXX) $(CXXFLAGS) glucose_preview.cpp $(ROOT)/src/Render.cpp "$(GFX)/Adafruit_GFX.cpp" "$(U8)/U8g2_for_Adafruit_GFX.cpp" build/u8g2_fonts.o -o $@
+
+# The glucose sources (Dexcom Share, Nightscout) and the page guard: make -C test/host sources
+AJ := $(LIBS)/ArduinoJson/src
+.PHONY: sources
+sources: build/source_test
+	./build/source_test
+
+build/source_test: source_test.cpp $(ROOT)/src/DexcomParse.h $(ROOT)/src/NightscoutParse.h $(ROOT)/src/WebGuard.h $(ROOT)/src/Glucose.h | build
+	$(CXX) -std=c++17 -O1 -Wall -I"$(AJ)" -I$(ROOT)/src source_test.cpp -o $@
