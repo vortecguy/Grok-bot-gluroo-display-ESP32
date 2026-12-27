@@ -166,7 +166,8 @@ Result fetchEntries(const Config& c, int count, ReadingBuffer& out, int64_t from
     }
     const Result r = getJson(c, path, filter, doc);
     if (r != Result::Ok) return r;
-    return nightscout::readEntries(doc, out) < 0 ? Result::ServerError : Result::Ok;
+    const int64_t now = (int64_t)time(nullptr);
+    return nightscout::readEntries(doc, out, now > 1700000000 ? now : 0) < 0 ? Result::ServerError : Result::Ok;
 }
 
 Result fetchTreatments(const Config& c, int64_t sinceEpoch, TreatmentBuffer& out, BasalBuffer& basals, int64_t untilEpoch) {

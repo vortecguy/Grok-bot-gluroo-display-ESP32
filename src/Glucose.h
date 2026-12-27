@@ -40,6 +40,11 @@ struct Limits {
 constexpr size_t MAX_READINGS = 600;
 constexpr int64_t HISTORY_SECONDS = 6 * 60 * 60;  // the default graph window
 
+// A reading stamped further ahead of the clock than this is wrong (a phone or uploader with a bad clock): shown,
+// it would look current for hours. `now` is UTC seconds, 0 when the clock is not set. From GlucoCube.
+constexpr int64_t MAX_FUTURE_SECONDS = 5 * 60;
+inline bool fromTheFuture(int64_t epoch, int64_t now) { return now > 0 && epoch > now + MAX_FUTURE_SECONDS; }
+
 // Oldest first, unique by epoch.
 class ReadingBuffer {
 public:

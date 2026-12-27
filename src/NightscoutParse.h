@@ -18,6 +18,25 @@ inline Trend trendFromDirection(const char* d) {
     return trendFromName(d);
 }
 
+// A pasted site address can carry its token: https://site/?token=abc. The token moves to the token setting, which
+// the settings page never shows, and the address is kept without its query. From GlucoCube.
+inline size_t urlLengthWithoutQuery(const char* url) { return strcspn(url, "?#"); }
+
+// Copies the token in the address's query to `out`, cut to fit; "" when there is none.
+inline void tokenFromUrl(const char* url, char* out, size_t len) {
+    out[0] = '\0';
+    for (const char* p = url + strcspn(url, "?#"); *p == '?' || *p == '&'; p += strcspn(p, "&#")) {
+        p++;
+        if (strncmp(p, "token=", 6) != 0) continue;
+        p += 6;
+        size_t n = strcspn(p, "&#");
+        if (n >= len) n = len - 1;
+        memcpy(out, p, n);
+        out[n] = '\0';
+        return;
+    }
+}
+
 // Keeps only the fields we use, so a long response fits in the ESP8266's heap.
 inline void entriesFilter(JsonDocument& f) {
     f[0]["sgv"] = true;
@@ -41,15 +60,16 @@ inline void treatmentsFilter(JsonDocument& f) {
     f[0]["duration"] = true;
 }
 
-// /api/v1/entries/sgv.json -> readings. Returns how many were read, or -1 if it is not an array.
-inline int readEntries(JsonDocument& doc, ReadingBuffer& out) {
+// /api/v1/entries/sgv.json -> readings. Returns how many were read, or -1 if it is not an array. With `now` (UTC
+// seconds) set, readings stamped in the future are left out.
+inline int readEntries(JsonDocument& doc, ReadingBuffer& out, int64_t now = 0) {
     JsonArray arr = doc.as<JsonArray>();
     if (arr.isNull()) return -1;
     int n = 0;
     for (JsonObject e : arr) {
         const int sgv = e["sgv"] | 0;
         const int64_t ms = e["date"] | (int64_t)0;
-        if (sgv <= 0 || ms < 1000000000000LL) continue;
+        if (sgv <= 0 || ms < 1000000000000LL || fromTheFuture(ms / 1000, now)) continue;
         Reading r;
         r.epoch = ms / 1000;
         r.mgdl = (int16_t)(sgv > 401 ? 401 : sgv);
