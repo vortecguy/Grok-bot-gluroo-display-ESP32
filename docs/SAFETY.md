@@ -129,7 +129,8 @@ or the estimate.
 
 | To | What | When |
 |---|---|---|
-| Gluroo | Requests for the readings, treatments and basal rates, with your access token | About every 5 minutes, and when you look back |
+| Gluroo (or your Nightscout site) | Requests for the readings, treatments and basal rates, with your access token | About every 5 minutes, and when you look back, if it is the glucose source |
+| Dexcom (`share2.dexcom.com`, or `shareous1.dexcom.com` outside the US) | The Dexcom username and password to log in, then requests for the readings | About every 5 minutes, and when you look back, if it is the glucose source |
 | xAI | Your voice and Grok's answer, the agent name, your town, saved facts, and the glucose summary above (never the number) | Only during a conversation, which starts with "Hey Grok", a tap, a timer, a reminder or a meeting |
 | xAI | The last conversation's transcript | Only when you ask Grok to continue it |
 | Google Calendar | A request for your calendar's secret address | Every 10 minutes, if set |
@@ -143,13 +144,23 @@ or the estimate.
   detector and is dropped: nothing is recorded, kept or sent. From the wake word until the conversation ends, your
   voice is sent to xAI. The microphone icon is green while that is happening. Tap the icon on Grok's screen to
   mute it; it then shows red with a slash.
-- **Secrets.** The Gluroo URL and token give read access to the person's data, and the xAI key can run up charges
+- **Secrets.** The Gluroo URL and token give read access to the person's data, the Dexcom login gives full access
+  to the wearer's Dexcom account, the Home Assistant token controls your home, and the xAI key can run up charges
   on your xAI account. Treat them like passwords. They are entered on the settings page only and stored
   unencrypted in the device's flash memory. Anyone with the device and a USB cable can read them. Wipe the device
   (flash something else) before giving it away.
-- **The settings page has no password.** Anyone on the same WiFi can open it and change the settings. They cannot
-  read the saved token, key or other secrets, but they could enter different ones. Keep the device on a network
-  you trust.
+- **A secret only goes where it was entered for.** Changing the Gluroo, Home Assistant or music address, or the
+  Dexcom username, forgets the saved token or password, so nobody can point the device at a server of their own
+  and have it send the old one there.
+- **Set a settings password.** Without one, anyone on the same WiFi can open the settings and update pages, change
+  the settings and upload firmware. They cannot read the saved secrets, but they could enter different ones. With
+  one, every page asks for it, and after a wrong one the device waits before checking the next (longer after
+  several). It is sent by the browser over plain http on your network, and kept on the device only as a salted
+  hash. Through the setup hotspot (hold the screen 6 s) no settings password is asked, so someone who can touch
+  the device can always get back in.
+- **Other web pages can't use it.** A page you visit can't send settings or firmware to the device, or reach it
+  under another name (DNS rebinding): requests must use its IP address or its `.local` name and come from its own
+  pages. Its pages can't be shown inside another site's page.
 - The setup hotspot is protected by the password shown on the screen while it is open. Anyone who can see the
   screen can join it.
 - Gluroo, xAI, Google and Home Assistant over https are reached with the server's certificate checked. The music

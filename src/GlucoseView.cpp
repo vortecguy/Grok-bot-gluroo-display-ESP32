@@ -106,8 +106,8 @@ void update(const glucose::Data& d, const uint16_t* schedSlots, Mic mic, const S
     screen.limits = config.limits;
     screen.units = config.units;
     screen.readings = &d.readings;
-    screen.treatments = config.treatments && d.haveTreatments ? &d.treatments : nullptr;
-    screen.basals = config.treatments && d.haveTreatments ? &d.basals : nullptr;
+    screen.treatments = config.treatmentsOn() && d.haveTreatments ? &d.treatments : nullptr;
+    screen.basals = config.treatmentsOn() && d.haveTreatments ? &d.basals : nullptr;
     screen.iobMinutes = config.iobMinutes;
     screen.carbMinutes = config.carbMinutes;
     screen.carbPeakMin = config.carbPeakMin;
@@ -115,11 +115,11 @@ void update(const glucose::Data& d, const uint16_t* schedSlots, Mic mic, const S
     screen.insulinPeakMin = config.insulinPeakMin;
     screen.schedCenti = schedSlots;
     screen.insulinCurve = true;
-    screen.futureMinutes = config.futureStrip ? 120 : 0;
-    screen.predictCurve = config.forecast;
+    screen.futureMinutes = config.futureStripOn() ? 120 : 0;
+    screen.predictCurve = config.forecastOn();
     screen.isf = config.isf;
     screen.carbRatio = config.carbRatio;
-    screen.haveOnBoard = config.treatments && d.onBoardIob != gluroo::NO_VALUE;
+    screen.haveOnBoard = config.treatmentsOn() && d.onBoardIob != gluroo::NO_VALUE;
     screen.iobCenti = d.onBoardIob;
     screen.onBoardStale = screen.haveOnBoard && millis() - d.onBoardMs > 10 * 60 * 1000UL;
     screen.staleMinutes = config.staleMinutes;
@@ -176,13 +176,17 @@ void update(const glucose::Data& d, const uint16_t* schedSlots, Mic mic, const S
     screen.mic = mic;
 
     if (d.tokenRejected) {
-        setMessage(ScreenMode::Error, "Gluroo rejected the token", "Check the token in Gluroo's Global Connect,",
-                   "then enter it at " + infoUrl, "");
+        if (d.source == GlucoseSource::Dexcom)
+            setMessage(ScreenMode::Error, "Dexcom refused the login", "Check the Dexcom username and password,",
+                       "then enter them at " + infoUrl, "");
+        else
+            setMessage(ScreenMode::Error, "Gluroo rejected the token", "Check the token in Gluroo's Global Connect,",
+                       "then enter it at " + infoUrl, "");
     } else if (!clockOk) {
         setMessage(ScreenMode::Waiting, "Setting the clock", "", "", "");
     } else if (d.readings.empty()) {
         setMessage(d.haveResult && d.result != gluroo::Result::Ok ? ScreenMode::Error : ScreenMode::Waiting,
-                   d.haveResult ? gluroo::describe(d.result) : "Loading Gluroo data",
+                   d.haveResult ? glucose::describe(d) : String("Loading ") + config.sourceName() + " data",
                    d.haveResult && d.result != gluroo::Result::Ok ? "Retrying every minute" : "", "", "");
     } else {
         if (screen.mode != ScreenMode::Glucose) dirty = true;

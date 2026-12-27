@@ -65,7 +65,7 @@ speech::Facts facts(const glucose::Data& d) {
     f.staleMinutes = config.staleMinutes;
     f.units = config.units;
     f.fetchProblem = d.haveResult && d.result != gluroo::Result::Ok;
-    f.haveIob = config.treatments && d.onBoardIob != gluroo::NO_VALUE;
+    f.haveIob = config.treatmentsOn() && d.onBoardIob != gluroo::NO_VALUE;
     f.iobStale = f.haveIob && millis() - d.onBoardMs > 10 * 60 * 1000UL;
     f.iobCenti = d.onBoardIob;
     return f;

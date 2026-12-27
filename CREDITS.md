@@ -10,6 +10,7 @@ Grok Bot Glucose was made by [vortecguy](https://github.com/vortecguy) by joinin
 
 - **[Gluroo](https://gluroo.com)**: the app that gathers CGM, pump, carb and insulin data for the whole care team, and serves it through **Global Connect** in the Nightscout format. This project only reads that link. It is not made, endorsed or supported by Gluroo.
 - **[Nightscout](https://nightscout.github.io/)**: the open-source project whose API format Gluroo's Global Connect follows. The same firmware can read many Nightscout sites too.
+- **Dexcom Share**: the other glucose source, read the way Dexcom's own Share apps and open-source Share clients do. This project is not made, endorsed or supported by Dexcom.
 - The graph's look follows the Gluroo app's chart, so it reads the same at a glance.
 
 ## Hardware
@@ -32,7 +33,8 @@ Grok Bot Glucose was made by [vortecguy](https://github.com/vortecguy) by joinin
 
 ## Sister project
 
-- **[GlucoCube](https://github.com/vortecguy/glucocube)**: Dexcom glucose on an $11 Smart Weather Clock. Gluroo Display started from its glucose model, Nightscout parsing, root certificates and stale-data rules.
+- **[GlucoCube](https://github.com/vortecguy/glucocube)**: Dexcom glucose on an $11 Smart Weather Clock. Gluroo Display started from its glucose model, Nightscout parsing, root certificates and stale-data rules. The Dexcom Share client, the source cards on the settings page, ignoring readings from the future, and the page guard come from it too.
+- The page guard (only this device's own name, no requests from other web pages, the wait after a wrong password) was adapted in GlucoCube from David Cintron's fork, [loudestnoise/glucocube](https://github.com/loudestnoise/glucocube) (MIT).
 
 ## Software
 

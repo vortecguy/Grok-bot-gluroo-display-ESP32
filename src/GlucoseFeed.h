@@ -1,5 +1,5 @@
-// Glucose data from the Gluroo Global Connect link, fetched in its own task with gluroo-display's schedule: just
-// after each expected reading, treatments and IOB with new readings or every 5 minutes, the whole window every
+// Glucose data from the Gluroo Global Connect link (or another Nightscout site) or from Dexcom Share, fetched in its
+// own task with gluroo-display's schedule: just after each expected reading, treatments and IOB with new readings or every 5 minutes, the whole window every
 // 30 minutes. No fetch starts during a Grok conversation (it catches up when the conversation ends); the screen
 // shows the reading's age, so a skipped fetch is never hidden.
 #pragma once
@@ -7,6 +7,7 @@
 #include <Arduino.h>
 
 #include "Basal.h"
+#include "Config.h"
 #include "Glucose.h"
 #include "Gluroo.h"
 #include "Treatments.h"
@@ -23,8 +24,9 @@ struct Data {
     uint32_t onBoardMs = 0;             // millis() when IOB/COB was fetched (it carries no timestamp)
     bool haveTreatments = false;
     bool haveResult = false;            // a fetch has finished since the source was set
+    GlucoseSource source = GlucoseSource::Off;  // where this data came from
     gluroo::Result result = gluroo::Result::Ok;
-    bool tokenRejected = false;         // polling stops until the settings change
+    bool tokenRejected = false;         // token or Dexcom login refused: polling stops until the settings change
     int64_t entriesWindow = 0;          // seconds the last full readings fetch covered
 };
 
@@ -38,8 +40,10 @@ struct History {
 };
 
 void begin();
-// From the settings. sourceChanged: the URL or token changed, so the data fetched so far is dropped.
-void configure(const String& url, const String& token, bool treatments, bool sourceChanged);
+// From the settings (the source, its link, token or login, and whether treatments are wanted). sourceChanged: what
+// was fetched so far no longer applies and is dropped.
+void configure(const Config& c, bool sourceChanged);
+const char* describe(const Data& d);  // the last fetch's result, in words, naming the source
 void setWindowHours(uint8_t hours);  // the graph's window (6, 12 or 24); a larger one is fetched at once
 void fetchSoon();
 bool configured();

@@ -46,7 +46,7 @@ String status() {
         j["reading"] = "loading: the device has just started fetching; ask again in a moment";
     } else if (d.readings.empty() || now < 1700000000) {
         j["reading"] = "none yet";
-        if (d.haveResult && d.result != gluroo::Result::Ok) j["problem"] = gluroo::describe(d.result);
+        if (d.haveResult && d.result != gluroo::Result::Ok) j["problem"] = glucose::describe(d);
     } else {
         const Reading& r = d.readings.latest();
         const int age = (int)((now - r.epoch) / 60);
@@ -68,7 +68,7 @@ String status() {
         j["insulin_on_board_units"] = iob;
         if (f.iobStale) j["insulin_on_board_note"] = "not updated for over 10 minutes";
     }
-    if (config.treatments && d.haveTreatments && now > 1700000000) {
+    if (config.treatmentsOn() && d.haveTreatments && now > 1700000000) {
         int grams = 0;
         int64_t last = 0;
         for (size_t i = 0; i < d.treatments.size(); i++) {
@@ -107,13 +107,13 @@ void begin() {
 String functionsJson() {
     if (!data || !glucose::configured()) return String();
     return R"JSON(,
-{"type":"function","name":"glucose","description":"The user's glucose situation from their CGM (through Gluroo): whether the latest reading is current or stale, its range against the user's targets, the trend, insulin on board and carbs logged. Use it when the user asks how their glucose or sugar is doing, or anything that depends on it. It never contains the glucose number.","parameters":{"type":"object","properties":{}}},
+{"type":"function","name":"glucose","description":"The user's glucose situation from their CGM (through Gluroo or Dexcom Share): whether the latest reading is current or stale, its range against the user's targets, the trend, and with Gluroo insulin on board and carbs logged. Use it when the user asks how their glucose or sugar is doing, or anything that depends on it. It never contains the glucose number.","parameters":{"type":"object","properties":{}}},
 {"type":"function","name":"say_glucose","description":"The device reads out the latest glucose number, trend, age and insulin on board in a recorded voice, straight from the data. Use it whenever the user asks for their glucose, BG, sugar or number. Don't say the number yourself: after calling it, say nothing more about the numbers.","parameters":{"type":"object","properties":{}}})JSON";
 }
 
 String instructions() {
     if (!data || !glucose::configured()) return String();
-    return " This device also shows the user's glucose from their CGM (through Gluroo) on its screen. You never "
+    return " This device also shows the user's glucose from their CGM (through Gluroo or Dexcom Share) on its screen. You never "
            "know the glucose number and must never say or guess one: when the user asks for their glucose, BG, "
            "sugar or number, call say_glucose and let the device read it out. Use the glucose tool for how it is "
            "going (range, trend, how old the reading is, insulin on board). This is a hobby project, not a medical "

@@ -5,6 +5,9 @@
 
 #include "Glucose.h"
 
+// Where glucose comes from. Nightscout covers Gluroo Global Connect and brings boluses, carbs and IOB too.
+enum class GlucoseSource : uint8_t { Off, Nightscout, Dexcom };
+
 struct Config {
     String apiKey;                 // xAI API key (console.x.ai); empty = not signed in
     String agentName = "Grok";     // shown on the screen and used in Grok's instructions
@@ -32,10 +35,23 @@ struct Config {
     String musicUrl;               // YouTube Music bridge on the home cluster, e.g. http://10.0.0.20:30480; empty = none
     String musicToken;             // this device's token for the bridge (grokbot_speaker: bridge/tools/new_device.py)
 
+    // Sections that can be turned off on the settings page; what they hold is kept while off. Grok off: no wake
+    // word, no conversations, no sign-in screen. The others start on when they were already filled in.
+    bool grokOn = true;
+    bool calendarOn = false;
+    bool homeOn = false;
+    bool intercomOn = false;
+    bool musicOn = false;
+    String adminHash;              // settings password, salted SHA-256 (hex); empty = no password
+
     // Glucose (from gluroo-display). Shared with the above: timezone, use24h, brightness, flip; the microphone is
     // Grok's (wakeWord / muted).
-    String url;     // Gluroo Global Connect URL, e.g. https://abc123.ns.gluroo.com (a ?token=... is accepted)
-    String token;   // access token (optional when it is in the URL)
+    GlucoseSource source = GlucoseSource::Off;
+    String url;     // Gluroo Global Connect / Nightscout URL, e.g. https://abc123.ns.gluroo.com, without its query
+    String token;   // access token (a token pasted in the URL moves here)
+    String dexUser;        // Dexcom Share: the sensor wearer's Dexcom username, email or phone
+    String dexPass;
+    bool dexOutsideUs = false;  // Dexcom's servers outside the US
     Units units = Units::MgDl;
     Limits limits;  // low/high drive the colours and the green band
     uint8_t nightBrightness = 15;  // percent, 0 = backlight off
@@ -61,7 +77,20 @@ struct Config {
     uint16_t historyIdleSec = 60;  // looking back returns to now after this long untouched
 
     bool hasKey() const { return apiKey.length() > 0; }
-    bool hasSource() const { return url.length() > 0; }
+    bool hasSource() const {
+        return source == GlucoseSource::Nightscout ? url.length() > 0
+               : source == GlucoseSource::Dexcom   ? dexUser.length() > 0 && dexPass.length() > 0
+                                                   : false;
+    }
+    // Boluses, carbs, IOB and what is drawn from them come only with Nightscout/Gluroo.
+    bool treatmentsOn() const { return treatments && source == GlucoseSource::Nightscout; }
+    bool futureStripOn() const { return futureStrip && treatmentsOn(); }
+    bool forecastOn() const { return forecast && treatmentsOn(); }
+    const char* sourceName() const { return source == GlucoseSource::Dexcom ? "Dexcom" : "Gluroo"; }
+
+    bool hasAdminPassword() const { return adminHash.length() > 0; }
+    void setAdminPassword(const String& password);  // empty removes it
+    bool adminPasswordIs(const String& password) const;
     void load();
     void save() const;
 };

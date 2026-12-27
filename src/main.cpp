@@ -18,6 +18,7 @@
 #include <esp_heap_caps.h>
 
 #include <new>
+#include <mbedtls/base64.h>
 #include <mbedtls/platform.h>
 #include <mdns.h>
 #include <time.h>
@@ -36,12 +37,14 @@
 #include "Intercom.h"
 #include "Memory.h"
 #include "Music.h"
+#include "NightscoutParse.h"
 #include "Panel.h"
 #include "RootCAs.h"
 #include "Touch.h"
 #include "Ui.h"
 #include "Voice.h"
 #include "Wake.h"
+#include "WebGuard.h"
 
 // 16 KB for loop(): TLS for the key check and drawing share it.
 SET_LOOP_TASK_STACK_SIZE(16 * 1024);
@@ -77,20 +80,24 @@ uint32_t lastFrameMs = 0;
 bool forceFull = true;
 
 // ---- Settings page ---------------------------------------------------------------------------------------------
-WiFiManagerParameter pIntro(
-    "<h3>Grok</h3><p><b>Sign in to Grok:</b> open <a href='https://console.x.ai' target='_blank'>console.x.ai</a>, go to "
+// A section that can be turned off has a Yes/No "use it" choice (data-sec names the part it opens) and its settings
+// in that part, closed with "No". What is saved there is kept while it is off.
+WiFiManagerParameter pIntro("<h3>Grok</h3>");
+WiFiManagerParameter pGrokOn("grokon", "Use Grok, the voice assistant", "", 1, "type='hidden' data-yn='1:Yes;0:No' data-sec='secGrok'");
+WiFiManagerParameter pGrokOpen(
+    "<div id='secGrok'><p><b>Sign in to Grok:</b> open <a href='https://console.x.ai' target='_blank'>console.x.ai</a>, go to "
     "<i>API Keys</i>, create a key and paste it below. It is kept on this device only and sent only to "
     "api.x.ai. Usage is billed to that xAI account.</p>");
 WiFiManagerParameter pKey("key", "xAI API key", "", 160, "type='password' placeholder='leave blank to keep the saved key'");
-WiFiManagerParameter pSignOut("signout", "Sign out: type 1 to remove the saved key", "", 1);
+WiFiManagerParameter pSignOut("signout", "Sign out (removes the saved key)", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
 WiFiManagerParameter pName("name", "Agent name (shown on the screen)", "", 24);
 WiFiManagerParameter pVoice("voice", "Voice (ara, eve, rex, sal, leo, ...)", "", 16);
 WiFiManagerParameter pPersona("persona", "Extra instructions for Grok (optional)", "", 300);
 WiFiManagerParameter pFollow("follow", "Discussion mode: keep listening this many seconds after an answer (0 = off)", "", 2);
-WiFiManagerParameter pWake("wake", "Listen for \"Hey Grok\" (1 = yes; heard on the device only)", "", 1);
-WiFiManagerParameter pChimes("chimes", "Tones when listening starts and ends (1 = yes)", "", 1);
-WiFiManagerParameter pCaptions("captions", "Show what Grok says on the screen (1 = yes)", "", 1);
-WiFiManagerParameter pSearch("search", "Let Grok search the web and X (1 = yes)", "", 1);
+WiFiManagerParameter pWake("wake", "Listen for \"Hey Grok\" (heard on the device only)", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+WiFiManagerParameter pChimes("chimes", "Tones when listening starts and ends", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+WiFiManagerParameter pCaptions("captions", "Show what Grok says on the screen", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+WiFiManagerParameter pSearch("search", "Let Grok search the web and X", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
 WiFiManagerParameter pScreenHead("<hr><h3>Clock, screen and sound</h3>");
 WiFiManagerParameter pVol("vol", "Speaker volume % (Grok, and the BG read out when you tap the clock)", "", 3);
 WiFiManagerParameter pBright("bright", "Brightness % (day)", "", 3);
@@ -98,24 +105,57 @@ WiFiManagerParameter pNight("nbright", "Brightness % at night (0 = off)", "", 3)
 WiFiManagerParameter pNStart("nstart", "Night starts at hour (0-23)", "", 2);
 WiFiManagerParameter pNEnd("nend", "Night ends at hour (same as start = no dimming)", "", 2);
 WiFiManagerParameter pLocation("loc", "Your town and state or country, e.g. Dallas, Texas (for weather and local questions)", "", 60);
-WiFiManagerParameter pForget("forget", "Erase what Grok remembers (saved facts and the last conversation): type 1", "", 1);
+WiFiManagerParameter pForget("forget", "Erase what Grok remembers (saved facts and the last conversation)", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+WiFiManagerParameter pGrokClose("</div>");
 WiFiManagerParameter pTz("tz", "Time zone (POSIX). US Central = CST6CDT,M3.2.0,M11.1.0; Eastern = EST5EDT,M3.2.0,M11.1.0", "", 63);
-WiFiManagerParameter pH24("h24", "24-hour clock (1 = yes)", "", 1);
-WiFiManagerParameter pFlip("flip", "Turn the picture upside down (1 = yes)", "", 1);
+WiFiManagerParameter pH24("h24", "24-hour clock", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+WiFiManagerParameter pFlip("flip", "Turn the picture upside down", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+// The glucose source is picked with a card per source; the settings of the chosen one open under its card (the
+// script at the end of the section). The hidden "gsrc" field carries the choice.
 WiFiManagerParameter pGlIntro(
-    "<hr><h3>Glucose</h3><p>Gluroo app &rarr; Settings &rarr; Global Connect &rarr; Nightscout: copy the URL and the "
-    "access token. With no URL the glucose screen is off and Grok's own screen shows when idle. <b>Not a medical "
-    "device:</b> never use it for treatment decisions or as your only alert.</p>");
+    "<hr><h3>Glucose</h3><style>.pick{display:flex;gap:10px;align-items:center;border:1px solid #888;"
+    "border-radius:8px;padding:10px;margin:8px 0;cursor:pointer}.pick input{width:auto;margin:0}"
+    ".pick:has(input:checked){border-color:#1fa3ec;border-width:2px}.pick small{display:block;color:#888}"
+    ".more{margin:0 0 10px 10px;padding-left:12px;border-left:3px solid #1fa3ec}label[for=gsrc]+br{display:none}</style>"
+    "<p><b>Not a medical device:</b> never use it for treatment decisions or as your only alert. Pick where the "
+    "glucose comes from; its settings open below it.</p>"
+    "<label class='pick'><input type='radio' name='gsrcpick' value='0' onchange='gsrcShow()'><span>Off<small>No "
+    "glucose screen: Grok's own screen shows when idle</small></span></label>");
+WiFiManagerParameter pSrc("gsrc", "", "", 1, "type='hidden'");
+WiFiManagerParameter pNsOpen(
+    "<label class='pick'><input type='radio' name='gsrcpick' value='1' onchange='gsrcShow()'><span>Gluroo (or "
+    "another Nightscout site)<small>Glucose, trend and graph, with boluses, carbs, IOB and the forecast</small>"
+    "</span></label><div id='gsNs' class='more'><p>Gluroo app &rarr; Settings &rarr; Global Connect &rarr; "
+    "Nightscout: copy the URL and the access token. A token is only ever sent to the address it was entered for: "
+    "changing the address forgets it, so enter it again.</p>");
 WiFiManagerParameter pUrl("url", "Gluroo URL (https://....ns.gluroo.com)", "", 199);
 WiFiManagerParameter pToken("token", "Access token (blank keeps the saved one; - removes it)", "", 120,
-                            "type='password'");
-WiFiManagerParameter pMmol("mmol", "Show mmol/L (1 = yes, 0 = mg/dL)", "", 1);
+                            "type='password' autocomplete='off'");
+WiFiManagerParameter pDexOpen(
+    "</div><label class='pick'><input type='radio' name='gsrcpick' value='2' onchange='gsrcShow()'><span>Dexcom "
+    "Share<small>Glucose, trend and graph from Dexcom's servers</small></span></label><div id='gsDex' "
+    "class='more'><p>Use the Dexcom account of the person wearing the sensor (the login in their Dexcom G6/G7 "
+    "app), not a Follow account. Share must be on in their app. Dexcom Share has no boluses, carbs or IOB, so those "
+    "and the forecast are off. Changing the username forgets the saved password. After a refused login the device "
+    "stops trying until you save the details again, as Dexcom locks an account after several wrong passwords.</p>");
+WiFiManagerParameter pDexUser("dexuser", "Dexcom username, email or phone", "", 80, "autocomplete='off'");
+WiFiManagerParameter pDexPass("dexpw", "Dexcom password (blank keeps the saved one; - removes it)", "", 80,
+                              "type='password' autocomplete='new-password'");
+WiFiManagerParameter pDexOus("dexous", "Where the Dexcom account is", "", 1,
+                             "type='hidden' data-yn='0:United States;1:Outside the United States'");
+WiFiManagerParameter pAnyOpen("</div><div id='gsAny'><p><b>Display</b></p>");
+WiFiManagerParameter pMmol("mmol", "Units on the screen (the targets below stay in mg/dL)", "", 1,
+                          "type='hidden' data-yn='0:mg/dL;1:mmol/L'");
 WiFiManagerParameter pLow("low", "Low target (mg/dL)", "", 4);
 WiFiManagerParameter pHigh("high", "High target (mg/dL)", "", 4);
 WiFiManagerParameter pUlow("ulow", "Urgent low (mg/dL, red)", "", 4);
 WiFiManagerParameter pUhigh("uhigh", "Urgent high (mg/dL, red)", "", 4);
 WiFiManagerParameter pStale("stale", "Show BG as stale (NO NEW BG) after this many minutes", "", 2);
-WiFiManagerParameter pTreat("treat", "Show boluses, carbs and IOB (1 = yes)", "", 1);
+WiFiManagerParameter pTreatOpen(
+    "<div id='gsTreat'><p><b>Boluses, carbs and IOB</b> (Gluroo and Nightscout only)</p>");
+WiFiManagerParameter pTreat("treat", "Show boluses, carbs and IOB", "", 1,
+                           "type='hidden' data-yn='1:Yes;0:No' data-sec='secTreat'");
+WiFiManagerParameter pTreatMore("<div id='secTreat'>");
 WiFiManagerParameter pIob("iob", "Insulin action time for IOB (minutes)", "", 4);
 WiFiManagerParameter pIsf("isf", "Correction factor, mg/dL per unit (for the estimated BG; 0 = hide it)", "", 4);
 WiFiManagerParameter pCr("cr", "Carb ratio, grams per unit", "", 4);
@@ -124,44 +164,87 @@ WiFiManagerParameter pCPeak("cpeak", "Carbs absorb fastest at (minutes after eat
 WiFiManagerParameter pIDia("idia", "Insulin bell on the graph: action time (minutes)", "", 4);
 WiFiManagerParameter pIPeak("ipeak", "Insulin bell: peak (minutes)", "", 4);
 WiFiManagerParameter pSched("sched", "Scheduled basal, local time (e.g. 0:00=2.2,6:30=1.8,12:00=2.2)", "", 95);
-WiFiManagerParameter pFuture("future", "Graph shows the next 2 hours of carbs and insulin (1 = yes)", "", 1);
+WiFiManagerParameter pFuture("future", "Graph shows the next 2 hours of carbs and insulin", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
 WiFiManagerParameter pForecastWarn(
     "<p style='border:2px solid #c00;background:#fee;color:#600;padding:6px'><b>&#9888; Forecast warning:</b> the "
     "forecast depends 100% on every carb you eat being logged in Gluroo. Carbs eaten but not logged (snacks, drinks, "
     "low treatments) are invisible to it, so it shows a <b>false downward trend every time</b>, and est. is just as "
     "low. If you don't log carbs reliably, set this to 0.</p>");
-WiFiManagerParameter pForecast("forecast", "Forecast BG line over the next 2 hours from carbs minus insulin (1 = yes)", "",
-                               1);
+WiFiManagerParameter pForecast("forecast", "Forecast BG line over the next 2 hours from carbs minus insulin", "", 1,
+                               "type='hidden' data-yn='1:Yes;0:No'");
+WiFiManagerParameter pTreatMoreClose("</div>");
+WiFiManagerParameter pTreatClose("</div>");
 WiFiManagerParameter pHistIdle("histidle", "After swiping back to older data, return to now after (seconds)", "", 4);
-WiFiManagerParameter pCalIntro(
-    "<hr><h3>Home</h3><p><b>Calendar:</b> in Google Calendar on a computer, open Settings, pick the calendar under "
+WiFiManagerParameter pGlScript(
+    "</div><script>function gsrcShow(){var c=document.querySelector(\"input[name=gsrcpick]:checked\"),"
+    "v=c?c.value:'0',f=function(i,on){document.getElementById(i).style.display=on?'':'none'};"
+    "document.getElementById('gsrc').value=v;f('gsNs',v=='1');f('gsDex',v=='2');f('gsAny',v!='0');"
+    "f('gsTreat',v=='1')};(function(){var v=document.getElementById('gsrc').value||'0',"
+    "r=document.querySelector(\"input[name=gsrcpick][value='\"+v+\"']\");if(r)r.checked=true;gsrcShow()})()"
+    "</script>");
+WiFiManagerParameter pCalIntro("<hr><h3>Home</h3><p><b>Calendar</b></p>");
+WiFiManagerParameter pCalOn("calon", "Use a calendar", "", 1, "type='hidden' data-yn='1:Yes;0:No' data-sec='secCal'");
+WiFiManagerParameter pCalOpen(
+    "<div id='secCal'><p>In Google Calendar on a computer, open Settings, pick the calendar under "
     "<i>Settings for my calendars</i>, and copy <i>Secret address in iCal format</i>. Grok Bot reads it every "
     "10 minutes and announces meetings before they start.</p>");
 WiFiManagerParameter pCal("cal", "Calendar secret iCal address (blank keeps the saved one; - removes it)", "", 300,
                           "type='password'");
 WiFiManagerParameter pLead("lead", "Announce meetings this many minutes before (0 = off)", "", 2);
-WiFiManagerParameter pHaIntro(
-    "<hr><p><b>Smart home (Home Assistant):</b> the address you open Home Assistant at, and a long-lived access "
+WiFiManagerParameter pCalClose("</div>");
+WiFiManagerParameter pHaIntro("<hr><p><b>Smart home (Home Assistant)</b></p>");
+WiFiManagerParameter pHaOn("haon", "Use Home Assistant", "", 1, "type='hidden' data-yn='1:Yes;0:No' data-sec='secHa'");
+WiFiManagerParameter pHaOpen(
+    "<div id='secHa'><p>The address you open Home Assistant at, and a long-lived access "
     "token (your Home Assistant profile, <i>Security</i> tab, <i>Create token</i>). Grok controls the devices "
     "exposed to Assist (Settings &gt; Voice assistants &gt; Expose); Smart Life devices come in through Home "
     "Assistant's Tuya integration.</p>");
 WiFiManagerParameter pHaUrl("haurl", "Home Assistant address, e.g. http://homeassistant.local:8123", "", 100);
-WiFiManagerParameter pHaToken("hatok", "Home Assistant access token (blank keeps the saved one; - removes it)", "",
+WiFiManagerParameter pHaToken("hatok", "Home Assistant access token (blank keeps the saved one; - removes it; changing the address forgets it)", "",
                               300, "type='password'");
-WiFiManagerParameter pIcIntro(
-    "<hr><h3>Intercom</h3><p><b>Drop-in and announcements:</b> give each Grok Bot in your home a name and the same house code (any "
+WiFiManagerParameter pHaClose("</div>");
+WiFiManagerParameter pIcIntro("<hr><h3>Intercom</h3>");
+WiFiManagerParameter pDevName("devname", "This device's name, e.g. Kitchen (also its address, grokbot-kitchen.local; kept when drop-in is off)", "",
+                              24);
+WiFiManagerParameter pIcOn("icon", "Use drop-in and announcements", "", 1, "type='hidden' data-yn='1:Yes;0:No' data-sec='secIc'");
+WiFiManagerParameter pIcOpen(
+    "<div id='secIc'><p>Give each Grok Bot in your home a name and the same house code (any "
     "phrase you like, the longer the better). Only devices with that code can drop in or announce; everything stays "
     "on your network and is encrypted with it.</p>");
-WiFiManagerParameter pDevName("devname", "This device's name, e.g. Kitchen", "", 24);
 WiFiManagerParameter pHouse("house", "House code (blank keeps the saved one; - removes it and turns drop-in off)", "",
                             64, "type='password'");
-WiFiManagerParameter pDropIn("dropin", "Let the others drop in on this device (1 = yes)", "", 1);
-WiFiManagerParameter pMusicIntro(
-    "<hr><h3>YouTube Music</h3><p>The address of the music bridge on your home cluster and this device's token. "
+WiFiManagerParameter pDropIn("dropin", "Let the others drop in on this device", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+WiFiManagerParameter pIcClose("</div>");
+WiFiManagerParameter pMusicIntro("<hr><h3>YouTube Music</h3>");
+WiFiManagerParameter pMusOn("muson", "Use YouTube Music", "", 1, "type='hidden' data-yn='1:Yes;0:No' data-sec='secMus'");
+WiFiManagerParameter pMusicOpen(
+    "<div id='secMus'><p>The address of the music bridge on your home cluster and this device's token. "
     "Each device's token picks the YouTube account it plays from.</p>");
 WiFiManagerParameter pMusicUrl("musurl", "Music bridge address, e.g. http://10.0.0.20:30480 (http only)", "", 100);
-WiFiManagerParameter pMusicTok("mustok", "Music token (blank keeps the saved one; - removes it)", "", 64,
+WiFiManagerParameter pMusicTok("mustok", "Music token (blank keeps the saved one; - removes it; changing the address forgets it)", "", 64,
                                "type='password'");
+WiFiManagerParameter pMusicClose("</div>");
+WiFiManagerParameter pAdminIntro(
+    "<hr><h3>Settings password</h3><p>Without one, anyone on your WiFi can open these pages, change the settings or "
+    "upload firmware. With one, the browser asks for it (user name <b>admin</b>). Forgot it? Hold the screen for "
+    "6 seconds: the setup hotspot opens, and its pages need only the hotspot's own WiFi password.</p>");
+WiFiManagerParameter pAdmin("adminpw", "New settings password (8 to 64 characters; blank keeps the current one)", "",
+                            64, "type='password' minlength='8' autocomplete='new-password'");
+WiFiManagerParameter pAdminClear("adminclear", "Remove the settings password", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
+// Yes/no settings are hidden fields with data-yn='value:label;value:label'; this script puts a radio button for each
+// choice after the field and keeps the field's value in step. A one-time action (sign out, erase) starts at No.
+WiFiManagerParameter pYesNo(
+    "<style>.yn{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 10px}.yn label{display:flex;gap:6px;"
+    "align-items:center;cursor:pointer}.yn input{width:auto;margin:0}</style><script>(function(){"
+    "document.querySelectorAll('input[data-yn]').forEach(function(h){var sec=function(){var e=h.dataset.sec&&"
+    "document.getElementById(h.dataset.sec);if(e)e.style.display=h.value==='1'?'':'none'},"
+    "box=document.createElement('div'),"
+    "opts=h.dataset.yn.split(';'),found=false;box.className='yn';opts.forEach(function(o){var v=o.split(':')[0],"
+    "l=document.createElement('label'),r=document.createElement('input');r.type='radio';r.name='yn_'+h.id;r.value=v;"
+    "if(h.value===v){r.checked=true;found=true}r.onchange=function(){h.value=v;sec()};l.appendChild(r);"
+    "l.appendChild(document.createTextNode(o.slice(v.length+1)));box.appendChild(l)});if(!found){"
+    "var d=box.querySelector('input[value=\"0\"]');if(d){d.checked=true;h.value='0'}}"
+    "h.parentNode.insertBefore(box,h.nextSibling);sec()})})()</script>");
 
 int clampInt(const char* s, int lo, int hi, int fallback);
 uint32_t micLogUntil = 0;  // serial "m": log the echo canceller until then
@@ -174,7 +257,7 @@ bool haveSchedule = false;
 
 // Hands the glucose settings to the feed. sourceChanged: the link or token changed, so old data is dropped.
 void applyGlucose(bool sourceChanged) {
-    glucose::configure(config.url, config.token, config.treatments, sourceChanged);
+    glucose::configure(config, sourceChanged);
     glucose::setWindowHours(config.graphHours);
     haveSchedule = glucose::parseSchedule(config.basalSchedule, schedSlots);
 }
@@ -191,6 +274,11 @@ void fillParams() {
     pName.setValue(config.agentName.c_str(), pName.getValueLength());
     pVoice.setValue(config.voice.c_str(), pVoice.getValueLength());
     pPersona.setValue(config.persona.c_str(), pPersona.getValueLength());
+    setNum(pGrokOn, config.grokOn);
+    setNum(pCalOn, config.calendarOn);
+    setNum(pHaOn, config.homeOn);
+    setNum(pIcOn, config.intercomOn);
+    setNum(pMusOn, config.musicOn);
     setNum(pFollow, config.followUpSec);
     setNum(pWake, config.wakeWord);
     setNum(pChimes, config.chimes);
@@ -215,8 +303,14 @@ void fillParams() {
     setNum(pNight, config.nightBrightness);
     setNum(pNStart, config.nightStart);
     setNum(pNEnd, config.nightEnd);
+    setNum(pSrc, (int)config.source);
     pUrl.setValue(config.url.c_str(), pUrl.getValueLength());
     pToken.setValue("", pToken.getValueLength());
+    pDexUser.setValue(config.dexUser.c_str(), pDexUser.getValueLength());
+    pDexPass.setValue("", pDexPass.getValueLength());
+    setNum(pDexOus, config.dexOutsideUs);
+    pAdmin.setValue("", pAdmin.getValueLength());
+    pAdminClear.setValue("", 1);
     setNum(pMmol, config.units == Units::MmolL);
     setNum(pLow, config.limits.low);
     setNum(pHigh, config.limits.high);
@@ -239,12 +333,27 @@ void fillParams() {
 
 // The glucose half of the settings page. True when the data source changed (what was fetched no longer applies).
 bool saveGlucoseParams() {
+    const GlucoseSource src = (GlucoseSource)clampInt(pSrc.getValue(), 0, 2, (int)config.source);
+    bool changed = src != config.source;
+    config.source = src;
     String url = pUrl.getValue();
     url.trim();
-    bool changed = url != config.url;
-    config.url = url;
+    // A token pasted as part of the address moves to the token setting: the address is shown on this page, a
+    // token never is.
     String token = pToken.getValue();
     token.trim();
+    if (token.isEmpty()) {
+        char fromUrl[121];
+        nightscout::tokenFromUrl(url.c_str(), fromUrl, sizeof fromUrl);
+        token = fromUrl;
+    }
+    url.remove(nightscout::urlLengthWithoutQuery(url.c_str()));
+    // A saved token is only ever sent to the site it was entered for.
+    if (url != config.url) {
+        changed = true;
+        config.url = url;
+        config.token = "";
+    }
     if (token == "-") {
         changed = changed || config.token.length();
         config.token = "";
@@ -252,6 +361,25 @@ bool saveGlucoseParams() {
         changed = true;
         config.token = token;
     }
+    // Likewise a Dexcom password, with its account.
+    String dexUser = pDexUser.getValue();
+    dexUser.trim();
+    if (dexUser != config.dexUser) {
+        changed = true;
+        config.dexUser = dexUser;
+        config.dexPass = "";
+    }
+    const String dexPass = pDexPass.getValue();  // not trimmed: a password may have spaces
+    if (dexPass == "-") {
+        changed = changed || config.dexPass.length();
+        config.dexPass = "";
+    } else if (dexPass.length()) {
+        changed = true;
+        config.dexPass = dexPass;
+    }
+    const bool ous = clampInt(pDexOus.getValue(), 0, 1, config.dexOutsideUs);
+    changed = changed || ous != config.dexOutsideUs;
+    config.dexOutsideUs = ous;
     config.units = clampInt(pMmol.getValue(), 0, 1, config.units == Units::MmolL) ? Units::MmolL : Units::MgDl;
     config.limits.low = clampInt(pLow.getValue(), 40, 200, config.limits.low);
     config.limits.high = clampInt(pHigh.getValue(), 80, 400, config.limits.high);
@@ -324,7 +452,17 @@ void startMdns() {
     Serial.printf("[mdns] %s.local%s\n", mdnsHost.c_str(), shortName ? " and grokbot.local" : "");
 }
 
-void applyIntercom() { intercom::configure(deviceName(), config.houseCode, config.allowDropIn); }
+void applyIntercom() {
+    intercom::configure(deviceName(), config.intercomOn ? config.houseCode : String(), config.allowDropIn);
+}
+
+// The optional sections, as turned on or off on the settings page.
+void applyServices() {
+    music::configure(config.musicOn ? config.musicUrl : String(), config.musicToken);
+    calendar::setUrl(config.calendarOn ? config.calendarUrl : String());
+    home::configure(config.homeOn ? config.haUrl : String(), config.haToken);
+    applyIntercom();
+}
 
 bool intercomBusy() {
     return intercom::call() != intercom::Call::None || intercom::recording() != intercom::Rec::None ||
@@ -340,7 +478,7 @@ int clampInt(const char* s, int lo, int hi, int fallback) {
 void applyMic() {
     audio::setMic(!config.muted);
     wake::setEnabled(!config.muted);
-    wake::setDetect(config.wakeWord);
+    wake::setDetect(config.wakeWord && config.grokOn);
 }
 
 void onSaveParams() {
@@ -356,6 +494,17 @@ void onSaveParams() {
         keyState = KeyState::Unknown;
         grok::end();
     }
+    const bool grokWas = config.grokOn;
+    config.grokOn = clampInt(pGrokOn.getValue(), 0, 1, config.grokOn);
+    if (grokWas && !config.grokOn) grok::end();
+    if (!grokWas && config.grokOn && config.hasKey()) {
+        keyState = KeyState::Unknown;
+        keyCheckPending = true;
+    }
+    config.calendarOn = clampInt(pCalOn.getValue(), 0, 1, config.calendarOn);
+    config.homeOn = clampInt(pHaOn.getValue(), 0, 1, config.homeOn);
+    config.intercomOn = clampInt(pIcOn.getValue(), 0, 1, config.intercomOn);
+    config.musicOn = clampInt(pMusOn.getValue(), 0, 1, config.musicOn);
     String name = pName.getValue();
     name.trim();
     config.agentName = name.length() ? name : "Grok";
@@ -385,8 +534,11 @@ void onSaveParams() {
     if (cal == "-") config.calendarUrl = "";
     else if (cal.length()) config.calendarUrl = cal;
     config.meetingLeadMin = clampInt(pLead.getValue(), 0, 60, config.meetingLeadMin);
+    // A saved token is only ever sent to the address it was entered for: changing the address forgets it, so a page
+    // that changed the address could not have the token sent to a server of its choosing.
     String haUrl = pHaUrl.getValue();
     haUrl.trim();
+    if (haUrl != config.haUrl) config.haToken = "";
     config.haUrl = haUrl;
     String haTok = pHaToken.getValue();
     haTok.trim();
@@ -403,18 +555,25 @@ void onSaveParams() {
     config.allowDropIn = clampInt(pDropIn.getValue(), 0, 1, config.allowDropIn);
     String musUrl = pMusicUrl.getValue();
     musUrl.trim();
+    if (musUrl != config.musicUrl) config.musicToken = "";
     config.musicUrl = musUrl;
     String musTok = pMusicTok.getValue();
     musTok.trim();
     if (musTok == "-") config.musicToken = "";
     else if (musTok.length()) config.musicToken = musTok;
     const bool glucoseSource = saveGlucoseParams();
+    if (!strcmp(pAdminClear.getValue(), "1")) {
+        config.setAdminPassword("");
+        Serial.println("[setup] settings password removed");
+    } else if (webguard::plainText(pAdmin.getValue(), webguard::ADMIN_PASSWORD_MIN, webguard::ADMIN_PASSWORD_MAX)) {
+        config.setAdminPassword(pAdmin.getValue());
+        Serial.println("[setup] settings password set");
+    } else if (*pAdmin.getValue()) {
+        Serial.println("[setup] settings password not changed: 8 to 64 plain characters");
+    }
     config.save();
-    music::configure(config.musicUrl, config.musicToken);
     applyGlucose(glucoseSource);
-    applyIntercom();
-    calendar::setUrl(config.calendarUrl);
-    home::configure(config.haUrl, config.haToken);
+    applyServices();
 
     audio::setVolume(config.volume);
     appliedBrightness = -1;  // applyBrightness() sets it, by day or night
@@ -445,6 +604,137 @@ String hotspotPassword() {
     p.end();
     return pass;
 }
+
+// ---- Who may use the pages ------------------------------------------------------------------------------------
+// Every request to the web server (WiFiManager's pages and the update page) passes through PageGuard first, as in
+// GlucoCube: requests by another site's name (DNS rebinding) and requests sent by other web pages are refused, and
+// the optional settings password is asked for. Requests through the setup hotspot are let through: it has its own
+// WiFi password, shown only on this device's screen, so holding the screen to open it is the way back in when the
+// password is forgotten.
+constexpr uint32_t WRONG_PASSWORD_FORGET_MS = 15 * 60 * 1000UL;
+uint32_t wrongPasswordMs = 0;  // when the last wrong settings password arrived (0 = none)
+uint8_t wrongPasswords = 0;    // wrong ones in a row
+
+bool viaHotspot(WebServer& s) {
+    return (WiFi.getMode() & WIFI_AP) && s.client().localIP() == WiFi.softAPIP();
+}
+
+bool addressedToUs(WebServer& s) {
+    const String host = s.hostHeader();
+    const String ip = WiFi.localIP().toString();
+    return webguard::hostIsDevice(host.c_str(), ip.c_str(), hostName().c_str()) ||
+           (shortName && webguard::hostIsDevice(host.c_str(), ip.c_str(), "grokbot"));
+}
+
+// A request that changes something: everything but looking at a page.
+bool changes(HTTPMethod m, const String& uri) {
+    if (m != HTTP_GET && m != HTTP_HEAD) return true;
+    for (const char* p : {"/paramsave", "/wifisave", "/restart", "/erase", "/exit", "/close"})
+        if (uri == p) return true;
+    return false;
+}
+
+// Browsers name the page a request came from: Origin (on every POST from another site) and Sec-Fetch-Site.
+bool fromOwnPage(WebServer& s, HTTPMethod m, const String& uri) {
+    const String host = s.hostHeader();
+    if (!webguard::originIsOwnPage(s.header("Origin").c_str(), host.c_str())) return false;
+    if (!changes(m, uri)) return true;  // following a link here from elsewhere is fine; changing things is not
+    const String site = s.header("Sec-Fetch-Site");
+    if (site.length() && site != "same-origin" && site != "none") return false;
+    // WiFiManager's forms post; a GET to these is a link or an image on another page, in a browser too old to say.
+    return !(m == HTTP_GET && (uri == "/paramsave" || uri == "/wifisave"));
+}
+
+// The Basic credentials' password (any user name accepted, "admin" suggested), or "" when there are none.
+String sentPassword(WebServer& s) {
+    String auth = s.header("Authorization");
+    if (!auth.startsWith("Basic ")) return String();
+    auth = auth.substring(6);
+    auth.trim();
+    unsigned char out[200];
+    size_t n = 0;
+    if (auth.length() > 260 ||
+        mbedtls_base64_decode(out, sizeof out - 1, &n, (const unsigned char*)auth.c_str(), auth.length()) != 0)
+        return String();
+    out[n] = 0;
+    const char* colon = strchr((const char*)out, ':');
+    return colon ? String(colon + 1) : String();
+}
+
+bool waitingAfterWrongPassword() {
+    if (wrongPasswordMs == 0) return false;
+    const uint32_t since = millis() - wrongPasswordMs;
+    if (since >= WRONG_PASSWORD_FORGET_MS) {
+        wrongPasswordMs = 0;
+        wrongPasswords = 0;
+        return false;
+    }
+    return since < webguard::wrongPasswordWaitMs(wrongPasswords);
+}
+
+// May this request go on? If not, and `answer` is set, the refusal is sent.
+bool allowed(WebServer& s, HTTPMethod m, const String& uri, bool answer) {
+    if (viaHotspot(s)) return true;
+    if (!addressedToUs(s)) {
+        if (answer) s.send(403, "text/plain", "Open Grok Bot by its IP address or its .local name.");
+        return false;
+    }
+    if (!fromOwnPage(s, m, uri)) {
+        if (answer) s.send(403, "text/plain", "Refused: the request came from another web page.");
+        return false;
+    }
+    if (!config.hasAdminPassword()) return true;
+    if (waitingAfterWrongPassword()) {
+        if (answer) s.send(429, "text/plain", "Wrong password. Wait a moment and try again.");
+        return false;
+    }
+    const bool sent = s.hasHeader("Authorization");
+    if (sent && config.adminPasswordIs(sentPassword(s))) {
+        wrongPasswordMs = 0;
+        wrongPasswords = 0;
+        return true;
+    }
+    if (answer) {
+        if (sent) {
+            wrongPasswordMs = millis() | 1;
+            if (wrongPasswords < 255) wrongPasswords++;
+        }
+        s.requestAuthentication(BASIC_AUTH, "Grok Bot");
+    }
+    return false;
+}
+
+// First in the server's list, so every request comes here; an allowed one goes on to the handler after it that
+// takes that path (or to WiFiManager's not-found page).
+class PageGuard : public RequestHandler {
+public:
+    bool canHandle(HTTPMethod, String) override { return true; }
+    bool canUpload(String uri) override {
+        RequestHandler* d = after(HTTP_POST, uri);
+        return d && d->canUpload(uri);
+    }
+    void upload(WebServer& s, String uri, HTTPUpload& up) override {
+        if (up.status == UPLOAD_FILE_START) uploadOk = allowed(s, HTTP_POST, uri, false);
+        if (!uploadOk) return;  // handle() sends the refusal once the body is in
+        if (RequestHandler* d = after(HTTP_POST, uri)) d->upload(s, uri, up);
+    }
+    bool handle(WebServer& s, HTTPMethod m, String uri) override {
+        if (!allowed(s, m, uri, true)) return true;
+        // Never shown inside another site's page, where it could steer clicks on it.
+        s.sendHeader("X-Frame-Options", "DENY");
+        s.sendHeader("Content-Security-Policy", "frame-ancestors 'none'");
+        RequestHandler* d = after(m, uri);
+        return d ? d->handle(s, m, uri) : false;
+    }
+
+private:
+    bool uploadOk = false;
+    RequestHandler* after(HTTPMethod m, const String& uri) {
+        for (RequestHandler* h = next(); h; h = h->next())
+            if (h->canHandle(m, uri)) return h;
+        return nullptr;
+    }
+};
 
 // ---- Grok -------------------------------------------------------------------------------------------------------
 
@@ -500,12 +790,14 @@ void showNotice(const String& s, uint32_t ms = 3500) {
 }
 
 bool canTalk() {
-    return !config.muted && config.hasKey() && keyState != KeyState::Rejected && WiFi.status() == WL_CONNECTED &&
+    return !config.muted && config.grokOn && config.hasKey() && keyState != KeyState::Rejected &&
+           WiFi.status() == WL_CONNECTED &&
            !intercomBusy();
 }
 
 // Starts a conversation; with a prompt, Grok speaks first (a reminder or meeting announcement).
 void talk(const String& prompt = String()) {
+    if (!config.grokOn) return showNotice("Grok is turned off in the settings");
     if (config.muted) return showNotice("The microphone is off. Tap it to turn it on");
     if (!config.hasKey() || keyState == KeyState::Rejected) return showNotice("Sign in first");
     if (WiFi.status() != WL_CONNECTED) return showNotice("No internet connection");
@@ -556,7 +848,7 @@ void onConnected() {
     configTzTime(config.timezone.c_str(), "pool.ntp.org", "time.google.com");
     startMdns();
     wm.startWebPortal();
-    keyCheckPending = config.hasKey();
+    keyCheckPending = config.hasKey() && config.grokOn;
     forceFull = true;
 }
 
@@ -584,10 +876,11 @@ void keepWifi() {
 // ---- Touch ------------------------------------------------------------------------------------------------------
 
 bool onMainScreen() {
-    return online && config.hasKey() && keyState != KeyState::Rejected && !wm.getConfigPortalActive();
+    return online && (!config.grokOn || (config.hasKey() && keyState != KeyState::Rejected)) &&
+           !wm.getConfigPortalActive();
 }
 
-// The glucose screen is home when a Gluroo link is set and the device is online (signed in to Grok or not).
+// The glucose screen is home when a glucose source is set and the device is online (signed in to Grok or not).
 bool glucoseHome() { return online && glu && glucose::configured() && !wm.getConfigPortalActive(); }
 
 // Grok's screen has something to show: a conversation (or its error), a call, an announcement, an alarm, a notice.
@@ -762,7 +1055,7 @@ void render() {
         v.screen = ui::Screen::Connecting;
         title = "Connecting to WiFi";
         line1 = "Hold the screen 6 seconds for WiFi setup";
-    } else if (!config.hasKey() || keyState == KeyState::Rejected) {
+    } else if (config.grokOn && (!config.hasKey() || keyState == KeyState::Rejected)) {
         v.screen = ui::Screen::SignIn;
         const String url = "http://" + WiFi.localIP().toString() + "/param";
         qr = url;
@@ -949,7 +1242,6 @@ void setup() {
     Serial.printf("[wake] %s\n", wake::begin() ? "ready" : "model not available (tap to talk still works)");
     applyMic();
     grok::begin();
-    home::configure(config.haUrl, config.haToken);
     memory::begin();
     assistant::begin();
     assistant::setSpeaker(alarmSpeak);
@@ -959,12 +1251,10 @@ void setup() {
     gview::begin();
     glucosetools::begin();
     music::begin();
-    music::configure(config.musicUrl, config.musicToken);
     if (void* m = heap_caps_malloc(sizeof(glucose::Data), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) glu = new (m) glucose::Data();
     applyGlucose(false);
-    calendar::setUrl(config.calendarUrl);
     intercom::begin();
-    applyIntercom();
+    applyServices();  // music, calendar, Home Assistant and intercom, each if turned on
     setenv("TZ", config.timezone.c_str(), 1);
     tzset();
     panel::setBrightness(config.brightness);
@@ -983,20 +1273,30 @@ void setup() {
     WiFi.setSleep(false);  // modem sleep adds latency to streamed audio
     fillParams();
     for (WiFiManagerParameter* p :
-         {&pIntro, &pKey, &pSignOut, &pName, &pVoice, &pPersona, &pFollow, &pWake, &pChimes, &pCaptions, &pSearch,
-          &pLocation, &pForget,
+         {&pIntro, &pGrokOn, &pGrokOpen, &pKey, &pSignOut, &pName, &pVoice, &pPersona, &pFollow, &pWake, &pChimes,
+          &pCaptions, &pSearch, &pLocation, &pForget, &pGrokClose,
           &pScreenHead, &pVol, &pBright, &pNight, &pNStart, &pNEnd, &pTz, &pH24, &pFlip,
-          &pGlIntro, &pUrl, &pToken, &pMmol, &pLow, &pHigh, &pUlow, &pUhigh, &pStale, &pTreat, &pIob, &pIsf, &pCr,
-          &pCarbMin, &pCPeak, &pIDia, &pIPeak, &pSched, &pFuture, &pForecastWarn, &pForecast, &pHistIdle,
-          &pCalIntro, &pCal, &pLead, &pHaIntro, &pHaUrl, &pHaToken,
-          &pIcIntro, &pDevName, &pHouse, &pDropIn, &pMusicIntro, &pMusicUrl, &pMusicTok}) {
+          &pGlIntro, &pSrc, &pNsOpen, &pUrl, &pToken, &pDexOpen, &pDexUser, &pDexPass, &pDexOus, &pAnyOpen,
+          &pMmol, &pLow, &pHigh, &pUlow, &pUhigh, &pStale, &pHistIdle, &pTreatOpen, &pTreat, &pTreatMore, &pIob, &pIsf, &pCr,
+          &pCarbMin, &pCPeak, &pIDia, &pIPeak, &pSched, &pFuture, &pForecastWarn, &pForecast, &pTreatMoreClose, &pTreatClose, &pGlScript,
+          &pCalIntro, &pCalOn, &pCalOpen, &pCal, &pLead, &pCalClose,
+          &pHaIntro, &pHaOn, &pHaOpen, &pHaUrl, &pHaToken, &pHaClose,
+          &pIcIntro, &pIcOn, &pIcOpen, &pDevName, &pHouse, &pDropIn, &pIcClose,
+          &pMusicIntro, &pMusOn, &pMusicOpen, &pMusicUrl, &pMusicTok, &pMusicClose,
+          &pAdminIntro, &pAdmin, &pAdminClear, &pYesNo}) {
         wm.addParameter(p);
     }
     wm.setParamsPage(true);  // before setMenu(): it sets a menu of its own
     const char* menu[] = {"param", "wifi", "info", "custom", "restart"};
     wm.setMenu(menu, 5);
     wm.setCustomMenuHTML("<form action='/firmware' method='get'><button>Update firmware</button></form><br/>\n");
-    wm.setWebServerCallback([] { firmware::addRoutes(*wm.server, showUpdate); });
+    wm.setWebServerCallback([] {
+        // Before any page is added: the guard goes first in the list (WebServer deletes it with the server).
+        static const char* headers[] = {"Origin", "Sec-Fetch-Site"};  // Authorization is always kept
+        wm.server->collectHeaders(headers, 2);
+        wm.server->addHandler(new PageGuard());
+        firmware::addRoutes(*wm.server, showUpdate);
+    });
     wm.setTitle("Grok Bot");
     wm.setSaveParamsCallback(onSaveParams);
     wm.setConfigPortalBlocking(false);
@@ -1058,7 +1358,10 @@ void loop() {
         if (c == 'u') {  // "u<url>": glucose from that link until restart (tools/glucose/fake_nightscout.py)
             String url = Serial.readStringUntil('\n');
             url.trim();
-            glucose::configure(url, "", true, true);
+            Config c;
+            c.source = url.length() ? GlucoseSource::Nightscout : GlucoseSource::Off;
+            c.url = url;
+            glucose::configure(c, true);
             Serial.printf("[glucose] using %s until restart\n", url.length() ? url.c_str() : "nothing");
         }
         if (c == 't' && onMainScreen() && !grok::active()) talk();

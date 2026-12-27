@@ -39,11 +39,11 @@ About 30 minutes, with a computer for the first step only.
 | **Cable and power** | A USB-C cable that carries data (some charging cables don't), then any USB power supply. |
 | **WiFi** | A 2.4 GHz network. 5 GHz-only networks and networks with a sign-in page don't work. |
 | **xAI API key** | From [console.x.ai](https://console.x.ai), with credit on the account. Conversations are billed by xAI. |
-| **Gluroo** | Set up for the person you follow, with **Global Connect** turned on: the Nightscout URL (`https://xxxxxxxx.ns.gluroo.com`) and access token from Gluroo → Settings → Global Connect → Nightscout. |
+| **Glucose** | One of: **Gluroo**, set up for the person you follow, with **Global Connect** turned on: the Nightscout URL (`https://xxxxxxxx.ns.gluroo.com`) and access token from Gluroo → Settings → Global Connect → Nightscout. Another Nightscout site works the same way. Or **Dexcom Share**: the Dexcom username and password of the person wearing the sensor (the login in their Dexcom G6/G7 app, not a Follow account), with Share turned on in their app. Dexcom gives glucose, trend and graph only: no boluses, carbs, IOB or forecast. |
 | **Smart home** (optional) | [Home Assistant](https://www.home-assistant.io) on your network, with the devices you want Grok to control exposed to its voice assistant (Assist). Smart Life lights and plugs come in through Home Assistant's Tuya integration. |
 | **Music** (optional) | The YouTube Music bridge from the [Grok Bot speaker project](https://github.com/vortecguy/Grok-bot-speaker-ESP32) running on a computer or server at home, and a YouTube Music account. |
 
-Keep the key, URL and tokens private: they are entered on the device's settings page only.
+Keep the key, URL, tokens and passwords private: they are entered on the device's settings page only.
 
 ### 1. Flash the firmware
 
@@ -76,9 +76,10 @@ WiFi.
 
 1. Under **Grok**, paste the xAI API key. The device checks it with xAI and tells you if it is rejected.
 2. Under **Clock, screen and sound**, set the time zone and your town.
-3. Under **Glucose**, paste the Gluroo URL and access token, and check the targets. Enter the correction factor,
-   carb ratio and basal schedule only if you want the estimate, the insulin curve and the forecast, and use your
-   own values.
+3. Under **Glucose**, pick the source: **Gluroo** or **Dexcom Share** (or **Off**). Its settings open under it.
+   For Gluroo, paste the URL and access token; for Dexcom, the username and password, and whether the account is
+   outside the US. Check the targets. With Gluroo, enter the correction factor, carb ratio and basal schedule only
+   if you want the estimate, the insulin curve and the forecast, and use your own values.
 4. Optional, under **Home**: the Home Assistant address (as you open it in a browser, e.g.
    `http://homeassistant.local:8123`) and a long-lived access token. Make the token in Home Assistant: your
    profile → **Security** → **Long-lived access tokens** → **Create token**. Then, in Home Assistant, open
@@ -86,10 +87,12 @@ WiFi.
 5. Optional, under **YouTube Music**: the bridge's address (e.g. `http://192.168.1.20:30480`) and this device's
    music token. Whoever runs the bridge makes a token for each device; the token picks which YouTube Music account
    it plays from.
-6. **Save.**
+6. Under **Settings password**, set one (8 or more characters). Without it, anyone on your WiFi can open the
+   settings and upload firmware. The browser then asks for it, with the user name `admin`.
+7. **Save.**
 
-Within a minute the glucose screen appears. Without a Gluroo link the device is a plain Grok Bot, with Grok's
-screen as home.
+Within a minute the glucose screen appears. With the glucose source **Off** the device is a plain Grok Bot, with
+Grok's screen as home.
 
 ### 4. Place it
 
@@ -157,7 +160,7 @@ Grok is never given the glucose number, on purpose: a language model can garble 
 it. Only the device's recorded voice reads the number, straight from the data. **If Grok itself says a number, it
 did not come from the data**: it may have heard someone say it in the room. Check the screen.
 
-Without a Gluroo link, Grok isn't offered these tools at all.
+With no glucose source, Grok isn't offered these tools at all.
 
 ## Hearing the BG
 
@@ -314,39 +317,47 @@ Discussion mode keeps listening for a follow-up for a few seconds after each ans
 ## Settings
 
 Open the settings page from a phone or computer on the same WiFi: double tap the clock on the glucose screen to see
-its address. Secrets (key, token, calendar address, Home Assistant token, house code, music token) are never shown
-again: leave the box blank to keep the saved one, or type `-` to remove it. Save applies the changes at once.
+its address. Secrets (key, token, Dexcom password, calendar address, Home Assistant token, house code, music
+token, settings password) are never shown again: leave the box blank to keep the saved one, or type `-` to remove
+it. A saved token is only sent to the address it was entered for, so changing the Gluroo, Home Assistant or music
+address, or the Dexcom username, forgets it: enter it again with the new address. Yes/no settings are radio buttons. Grok, boluses/carbs/IOB, the calendar, Home Assistant, drop-in and YouTube
+Music each have a **Use …** choice: **Yes** opens their settings, **No** closes them and turns that part off,
+keeping what you saved for when you turn it back on. With Grok off the device doesn't listen for "Hey Grok" or ask
+you to sign in. Save applies the changes at once.
 
 | Section | Setting | What it does | Default |
 |---|---|---|---|
-| Grok | xAI API key | From console.x.ai. Type 1 in **Sign out** to remove it. | — |
+| Grok | xAI API key | From console.x.ai. **Sign out: Yes** removes it. | — |
 | | Agent name, Voice, Extra instructions | What Grok is called on the screen, which xAI voice it uses, and anything you want it to always know about how to answer. | Grok, ara |
 | | Discussion mode | Seconds to keep listening after an answer (0 = off). | 16 |
-| | Listen for "Hey Grok" | 0 turns the wake word off; tap the microphone to talk instead. | 1 |
-| | Tones, captions, web and X search | Listening tones; Grok's words on the screen; searching. | 1 |
+| | Listen for "Hey Grok" | No turns the wake word off; tap the microphone to talk instead. | Yes |
+| | Tones, captions, web and X search | Listening tones; Grok's words on the screen; searching. | Yes |
 | Clock, screen and sound | Speaker volume % | Grok's voice and the BG read-out. | 70 |
 | | Brightness % (day), at night, night start and end | 0 at night turns the screen off (a touch lights it for 15 s). Grok's screen never goes below 20 % at night, so you can see it is listening. Start = end turns dimming off. | 80, 15, 22, 6 |
 | | Your town | Given to Grok for weather and local questions. | — |
-| | Erase what Grok remembers | Type 1 to delete saved facts and the last conversation. | — |
+| | Erase what Grok remembers | Yes deletes saved facts and the last conversation when you save. | No |
 | | Time zone, 24-hour clock, upside down | POSIX time zone, e.g. `CST6CDT,M3.2.0,M11.1.0`. | US Central |
-| Glucose | Gluroo URL, access token | From Gluroo's Global Connect. | — |
-| | Show mmol/L | Display only; targets stay in mg/dL. | 0 |
+| Glucose | Source | **Off**, **Gluroo** (or another Nightscout site) or **Dexcom Share**. The chosen one's settings open under it. | Off |
+| | Gluroo URL, access token | From Gluroo's Global Connect. A token pasted as part of the URL (`?token=…`) is moved to the token setting. | — |
+| | Dexcom username, password, where the account is | The sensor wearer's Dexcom login, not a Follow account. After a refused login the device stops trying until you save again: Dexcom locks accounts after several wrong passwords. | —, —, United States |
+| | Units | mg/dL or mmol/L, on the screen only; targets stay in mg/dL. | mg/dL |
 | | Low and high target | The green band and the colours, mg/dL. | 70, 180 |
 | | Urgent low and high | Drawn in red. No alarm. | 55, 250 |
 | | Show BG as stale after | Minutes before **NO NEW BG** (6–60). | 15 |
-| | Show boluses, carbs and IOB | 0 shows glucose only. | 1 |
+| | Show boluses, carbs and IOB (this and the rows below it to the forecast: Gluroo only) | No shows glucose only. | Yes |
 | | Insulin action time for IOB | Only if Gluroo sends no IOB. | 300 |
 | | Correction factor, carb ratio | For the estimate, the insulin curve and the forecast. The defaults are placeholders: **use your own values**, or 0 for the correction factor to hide the estimate. | 35, 5 |
 | | Carb absorption time, carbs absorb fastest at | The carb curve, in minutes. | 300, 60 |
 | | Insulin action time, insulin peak | The insulin curve, in minutes (action at least 2.5 × peak). | 240, 75 |
 | | Scheduled basal | e.g. `0:00=0.9,6:00=1.1,12:00=1.0`. **Use your own schedule.** | — |
-| | Graph shows the next 2 hours | 0 ends the graph at now. | 1 |
-| | Forecast BG line | Read the warning above it first. | 1 |
+| | Graph shows the next 2 hours | No ends the graph at now. | Yes |
+| | Forecast BG line | Read the warning above it first. | Yes |
 | | Return to now after | Seconds after looking back (10–3600). | 60 |
 | Home | Calendar, Home Assistant | See the [README](../README.md#features). | — |
 | Music | Music bridge address, music token | From whoever runs the bridge; the token picks the YouTube account. | — |
 | Updates | Automatic updates, hour | On the **Update firmware** page (in the settings menu), not here. Installs new releases by itself when idle; see below. | off, 3 AM |
 | Intercom | Device name, house code, allow drop-in | Give every Grok Bot in the home a name and the same house code. | — |
+| Settings password | New password, Remove the settings password | Asked for (user name `admin`) by every page, the update page included. Forgot it? Hold the screen 6 s to open the setup hotspot: through it the pages need only the hotspot's WiFi password, shown on the screen. | none |
 
 ## Updating
 
@@ -363,12 +374,13 @@ work, the display goes back to the one before by itself within 10 minutes.
 |---|---|
 | A WiFi QR code | Not on WiFi yet: [join WiFi](#2-join-wifi). |
 | A sign-in QR code | No xAI key, or xAI rejected it: open the settings page and paste the key. |
-| Grok's screen as home, never glucose | No Gluroo link: add the URL and token under **Glucose**. |
-| **Loading Gluroo data** | Wait a minute after saving. If it stays, check the URL. |
+| Grok's screen as home, never glucose | No glucose source: pick one under **Glucose** and fill in its settings. |
+| **Loading Gluroo data** or **Loading Dexcom data** | Wait a minute after saving. If it stays, check the URL, or the Dexcom region. |
+| **Dexcom refused the login** | Check the username and password in the Dexcom app (the wearer's, not a follower's) and the region, and enter them again. |
 | **Gluroo rejected the token** | Copy the token again from Global Connect and enter it. |
 | An error such as **cannot reach Gluroo**, or an orange dot | The internet or Gluroo is down. It retries every minute and shows the last data with its age. |
 | **NO NEW BG** | Gluroo has no new reading, often because the phone is away from the pump or sensor. |
-| Grok doesn't hear "Hey Grok" | Check the microphone icon is gray (not red) and **Listen for "Hey Grok"** is 1. Speak towards it from a few metres. Or tap the microphone. |
+| Grok doesn't hear "Hey Grok" | Check the microphone icon is gray (not red) and **Listen for "Hey Grok"** is Yes. Speak towards it from a few metres. Or tap the microphone. |
 | Grok says it can't connect | The internet or xAI is down, or the xAI account is out of credit. |
 | Another unit answered | With several Grok Bots, the one that heard you best answers. Speak towards the one you want. |
 | No sound | Check the speaker is plugged into **SPEAKER** and the volume isn't 0. |
@@ -376,4 +388,5 @@ work, the display goes back to the one before by itself within 10 minutes.
 | Grok says music isn't set up, or the bridge can't be reached | Check the bridge address and music token under **YouTube Music**, and that the bridge is running. The device reaches it over plain http, so both must be on the same home network. |
 | Music stops for a few seconds between songs, or after a conversation | The bridge is fetching the next song or finding its place again. It can take up to about 15 seconds. |
 | Music doesn't come back after an alarm, drop-in or announcement | It does come back once those end, after a moment. If it doesn't, say "Hey Grok, resume the music". |
-| Settings page won't open | Use the IP address shown by double tapping the clock, from the same WiFi. |
+| Settings page won't open | Use the IP address shown by double tapping the clock, from the same WiFi. Open it by that address or its `.local` name, typed or bookmarked: other names, and requests sent by other web pages, are refused. |
+| Forgot the settings password | Hold the screen 6 s, join the setup hotspot with the password on the screen, and remove or change it on the settings page there. |

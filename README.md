@@ -27,7 +27,7 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 
 | Feature | How |
 |---|---|
-| Glucose screen | Gluroo Display's screen, unchanged: latest BG in its range colour with trend, change and age, active carbs and IOB, basal, a 6/12/24 h graph with boluses, carbs and the carb and insulin curves, an optional forecast, the large-number view, and swiping back up to 30 days. Read from Gluroo's Nightscout URL and token every ~5 minutes in a background task (`src/GlucoseFeed.*`), with Gluroo Display's schedule and re-post filter. See the [guide](docs/GUIDE.md#the-glucose-screen). |
+| Glucose screen | Gluroo Display's screen, unchanged: latest BG in its range colour with trend, change and age, active carbs and IOB, basal, a 6/12/24 h graph with boluses, carbs and the carb and insulin curves, an optional forecast, the large-number view, and swiping back up to 30 days. Read from Gluroo's Nightscout URL and token (or another Nightscout site), or from **Dexcom Share** (glucose, trend and graph only: Dexcom has no boluses, carbs or IOB), every ~5 minutes in a background task (`src/GlucoseFeed.*`), with Gluroo Display's schedule and re-post filter. The settings page offers one card per source, and the chosen one's settings open under it. See the [guide](docs/GUIDE.md#the-glucose-screen). |
 | Which screen | Glucose is home once a Gluroo link is set. Grok's screen comes up for a conversation, a ringing timer, an announcement or a drop-in call, and hands back 2 s after. Without a link the unit is a plain Grok Bot. |
 | BG badge | On Grok's screen, the latest BG, trend and age in a box on the left, with the same stale stages as the main screen (orange age, crossed out, `---` after an hour). |
 | Microphone icon | Left of the clock on the glucose screen: gray = "Hey Grok" armed, green = heard, red with a slash = muted. Tap it to talk to Grok. |
@@ -64,10 +64,12 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 
 | Path | What |
 |---|---|
-| `src/main.cpp` | Start-up, WiFi, settings page, sign-in, touch, which screen shows, screen pacing |
+| `src/main.cpp` | Start-up, WiFi, settings page and its guard, sign-in, touch, which screen shows, screen pacing |
 | `src/GlucoseFeed.*` | Glucose fetch task: Gluroo Display's schedule, history for looking back, a copy published to the loop |
 | `src/GlucoseView.*`, `src/Render.*` | The glucose screen (Gluroo Display's renderer), its taps and swipes, and the BG badge |
 | `src/Gluroo.cpp`, `src/NightscoutParse.h`, `src/Glucose.h`, `src/Basal.h`, `src/Treatments.h` | Nightscout client and parsing, ranges and stale rules, the carb, insulin and forecast models |
+| `src/Dexcom.*`, `src/DexcomParse.h`, `include/DexcomCAs.h` | Dexcom Share client (from GlucoCube): login, session, readings; GTS roots for Dexcom's servers |
+| `src/WebGuard.h` | Who may use the pages: this device's own name or address only, no requests from other web pages, the wait after a wrong settings password |
 | `src/Voice.*`, `src/Speech.h`, `src/VoiceClips.h`, `src/Adpcm.h` | The spoken BG: sentence building, clip index, ADPCM decoding into Grok's audio queue |
 | `src/GlucoseTools.*` | Grok's `glucose` and `say_glucose` tools |
 | `src/NetLock.h` | One background HTTPS request at a time |
@@ -94,13 +96,15 @@ Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N 
 | `tools/voice/` | Rebuilds the voice clips |
 | `lib/` | TFLite Micro, ESP-NN, micro frontend (wake word), SpeexDSP 1.2.1 (echo cancelling), Nayuki qrcodegen (MIT); see `lib/README.md` |
 | `tools/wake/` | Wake word training (`gen_grok.sh` + the shared microWakeWord pipeline) |
-| `test/host/` | `make -C test/host preview` renders Grok's screens, `combined` the mic states and badges, `glucose` the glucose screen, `speech` the spoken sentences |
+| `test/host/` | `make -C test/host preview` renders Grok's screens, `combined` the mic states and badges, `glucose` the glucose screen, `speech` the spoken sentences, `sources` tests the Dexcom and Nightscout parsing and the page guard |
 
 ## Secrets
 
-None are in this repository or the firmware. The xAI key, WiFi, Gluroo URL and token,
-calendar address, Home Assistant token, house code and music token are entered on the device's settings page and kept in its
-NVS flash.
+None are in this repository or the firmware. The xAI key, WiFi, Gluroo URL and token, Dexcom login,
+calendar address, Home Assistant token, house code, music token and settings password are entered on the device's settings
+page and kept in its NVS flash (the settings password only as a salted hash). A saved token or password is only ever sent
+to the address or account it was entered for: changing the Gluroo, Home Assistant or music address, or the Dexcom
+username, forgets it.
 
 ## Flash a release
 

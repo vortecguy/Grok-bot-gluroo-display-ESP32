@@ -9,6 +9,7 @@
 #include <new>
 
 #include "Config.h"
+#include "Dexcom.h"
 #include "Grok.h"
 #include "NetLock.h"
 
@@ -23,8 +24,8 @@ constexpr int64_t READING_DELAY = 25;               // Gluroo publishes a little
 constexpr int64_t LOOKBACK_SECONDS = 6 * 3600;      // bells at the graph's left edge need the hours before it
 
 SemaphoreHandle_t lock = nullptr;
-// Settings, under lock.
-String url, token;
+// Settings, under lock: the parts of Config the fetch uses.
+Config source;
 bool treatmentsOn = true;
 bool dropData = false;  // the source changed: start again
 bool retry = false;     // the settings were saved: try again even after a rejected token
@@ -67,6 +68,16 @@ void publish(const String& st) {
     lastStatus = st;
 }
 
+bool isDexcom(const Config& src) { return src.source == GlucoseSource::Dexcom; }
+
+// The latest readings into `out`: `count` from Nightscout, or the last `minutes` from Dexcom.
+gluroo::Result fetchReadings(const Config& src, int count, int minutes, ReadingBuffer& out) {
+    if (isDexcom(src)) return dexcom::fetch(src.dexUser, src.dexPass, src.dexOutsideUs, minutes, count, out);
+    return gluroo::fetchEntries(src, count, out);
+}
+
+int lastHttpStatus(const Config& src) { return isDexcom(src) ? dexcom::lastHttpStatus() : gluroo::lastHttpStatus(); }
+
 // One round, as gluroo-display's fetch(). Returns how long until the next.
 uint32_t fetch(const Config& src, bool treatments) {
     Data& d = *work;
@@ -83,7 +94,7 @@ uint32_t fetch(const Config& src, bool treatments) {
     bool newReading = false;
     {
         net::Guard g;
-        r = gluroo::fetchEntries(src, full ? fullCount : 6, d.readings);
+        r = fetchReadings(src, full ? fullCount : 6, full ? (int)(window / 60) + 10 : 30, d.readings);
         reposts = d.readings.dropReposts();  // never let a re-posted old value pass as new
         newReading = r == gluroo::Result::Ok && !d.readings.empty() && d.readings.latest().epoch != latestBefore;
         if (r == gluroo::Result::Ok && full) {
@@ -112,6 +123,7 @@ uint32_t fetch(const Config& src, bool treatments) {
     }
     d.readings.dropOlderThan(utcNow() - window - 600);
     d.result = r;
+    d.source = src.source;
     d.haveResult = true;
     if (r == gluroo::Result::BadToken) d.tokenRejected = true;
 
@@ -119,7 +131,7 @@ uint32_t fetch(const Config& src, bool treatments) {
     snprintf(st, sizeof st,
              "%s (HTTP %d), %u readings (latest %d min old, %u re-posts dropped), %u treatments, %u basals, iob %d; "
              "internal RAM %u free, largest block %u, task stack %u unused",
-             gluroo::describe(r), gluroo::lastHttpStatus(), (unsigned)d.readings.size(),
+             describe(d), lastHttpStatus(src), (unsigned)d.readings.size(),
              d.readings.empty() ? -1 : (int)((utcNow() - d.readings.latest().epoch) / 60), (unsigned)reposts,
              (unsigned)d.treatments.size(), (unsigned)d.basals.size(), d.onBoardIob,
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -146,7 +158,25 @@ void fetchHistory(const Config& src, bool treatments, int64_t end, int64_t windo
     h.treatments.clear();
     h.basals.clear();
     gluroo::Result a, b = gluroo::Result::Ok;
-    {
+    if (isDexcom(src)) {
+        // Dexcom Share only has the last 24 hours, newest first: fetch back to the window's start, keep the window.
+        const int64_t back = utcNow() - (end - window);
+        if (back > (int64_t)dexcom::MAX_MINUTES * 60) {
+            a = gluroo::Result::ServerError;
+        } else {
+            static ReadingBuffer* all = inPsram<ReadingBuffer>();  // ~10 KB: never on this task's stack
+            if (!all) return;
+            all->clear();
+            {
+                net::Guard g;
+                a = dexcom::fetch(src.dexUser, src.dexPass, src.dexOutsideUs, (int)(back / 60) + 5, dexcom::MAX_COUNT,
+                                  *all);
+            }
+            for (size_t i = 0; i < all->size(); i++)
+                if ((*all)[i].epoch >= end - window && (*all)[i].epoch <= end) h.readings.add((*all)[i]);
+            h.readings.dropReposts();
+        }
+    } else {
         net::Guard g;
         a = gluroo::fetchEntries(src, MAX_READINGS, h.readings, end - window, end + 1);
         h.readings.dropReposts();
@@ -169,7 +199,7 @@ void run(void*) {
     uint8_t fetchedHours = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(250));
-        Config src;  // only the link and token are read by gluroo::fetch*
+        Config src;  // only the source and its link, token or login are read
         bool treatments, restart, again;
         int64_t wantEnd, wantWindow;
         uint32_t wantId;
@@ -178,8 +208,12 @@ void run(void*) {
             wantEnd = histWantEnd;
             wantWindow = histWantWindow;
             wantId = histWantId;
-            src.url = url;
-            src.token = token;
+            src.source = source.source;
+            src.url = source.url;
+            src.token = source.token;
+            src.dexUser = source.dexUser;
+            src.dexPass = source.dexPass;
+            src.dexOutsideUs = source.dexOutsideUs;
             treatments = treatmentsOn;
             restart = dropData;
             again = retry;
@@ -199,12 +233,14 @@ void run(void*) {
             lastFullFetchMs = lastTreatmentsMs = 0;
             treatmentsWindow = 0;
             reloadAfterGap = false;
-            publish(src.url.isEmpty() ? "not set up" : "fetching");
+            work->source = src.source;
+            dexcom::reset();
+            publish(src.hasSource() ? "fetching" : "not set up");
             next = millis();
         }
         if (fetchNow.exchange(false)) next = millis();
         if (windowHours.load() > fetchedHours) next = millis();  // a wider graph needs more readings now
-        if (src.url.isEmpty() || work->tokenRejected) continue;
+        if (!src.hasSource() || work->tokenRejected) continue;
         // Not during a conversation: Grok's TLS session and audio come first. Caught up right after.
         if (WiFi.status() != WL_CONNECTED || utcNow() < 1700000000 || grok::active()) continue;
         if (wantEnd && wantId != histDoneId) {  // someone is looking at that window: it goes first
@@ -233,13 +269,19 @@ void begin() {
     xTaskCreatePinnedToCore(run, "glucose", 16384, nullptr, 1, nullptr, 0);
 }
 
-void configure(const String& u, const String& t, bool treatments, bool sourceChanged) {
+void configure(const Config& c, bool sourceChanged) {
     if (!lock) return;
     Lock l;
-    if (sourceChanged || u != url || t != token) dropData = true;
-    url = u;
-    token = t;
-    treatmentsOn = treatments;
+    if (sourceChanged || c.source != source.source || c.url != source.url || c.token != source.token ||
+        c.dexUser != source.dexUser || c.dexPass != source.dexPass || c.dexOutsideUs != source.dexOutsideUs)
+        dropData = true;
+    source.source = c.source;
+    source.url = c.url;
+    source.token = c.token;
+    source.dexUser = c.dexUser;
+    source.dexPass = c.dexPass;
+    source.dexOutsideUs = c.dexOutsideUs;
+    treatmentsOn = c.treatmentsOn();
     retry = true;
     fetchNow = true;
 }
@@ -251,7 +293,11 @@ void fetchSoon() { fetchNow = true; }
 bool configured() {
     if (!lock) return false;
     Lock l;
-    return url.length() > 0;
+    return source.hasSource();
+}
+
+const char* describe(const Data& d) {
+    return d.source == GlucoseSource::Dexcom ? dexcom::describe(d.result) : gluroo::describe(d.result);
 }
 
 bool take(Data& out, uint32_t& seen) {

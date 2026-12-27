@@ -1,7 +1,12 @@
 #include "Config.h"
 
+#include <algorithm>
+
 #include <Preferences.h>
+#include <mbedtls/sha256.h>
 #include <nvs.h>
+
+#include "NightscoutParse.h"
 
 Config config;
 
@@ -13,6 +18,13 @@ constexpr const char* GLUROO_NS = "gluroo";  // where gluroo-display kept its se
 void loadGlucose(Config& c, Preferences& p) {
     c.url = p.getString("url", c.url);
     c.token = p.getString("token", c.token);
+    if (p.isKey("dexuser")) c.dexUser = p.getString("dexuser", c.dexUser);
+    if (p.isKey("dexpw")) c.dexPass = p.getString("dexpw", c.dexPass);
+    c.dexOutsideUs = p.getBool("dexous", c.dexOutsideUs);
+    // Before there was a choice, a URL meant Gluroo.
+    c.source = p.isKey("gsrc") ? (GlucoseSource)std::min<uint8_t>(p.getUChar("gsrc", 0), 2)
+               : c.url.length()  ? GlucoseSource::Nightscout
+                                 : GlucoseSource::Off;
     c.units = p.getUChar("units", 0) ? Units::MmolL : Units::MgDl;
     c.limits.urgentLow = p.getShort("ulow", c.limits.urgentLow);
     c.limits.low = p.getShort("low", c.limits.low);
@@ -44,6 +56,10 @@ void loadGlucose(Config& c, Preferences& p) {
 void saveGlucose(const Config& c, Preferences& p) {
     p.putString("url", c.url);
     p.putString("token", c.token);
+    p.putUChar("gsrc", (uint8_t)c.source);
+    p.putString("dexuser", c.dexUser);
+    p.putString("dexpw", c.dexPass);
+    p.putBool("dexous", c.dexOutsideUs);
     p.putUChar("units", c.units == Units::MmolL ? 1 : 0);
     p.putShort("ulow", c.limits.urgentLow);
     p.putShort("low", c.limits.low);
@@ -119,6 +135,68 @@ void Config::load() {
     }
     if (agentName.length() == 0) agentName = "Grok";
     if (voice.length() == 0) voice = "ara";
+    {
+        Preferences t;
+        t.begin(NS, true);
+        grokOn = t.getBool("grokon", true);
+        calendarOn = t.isKey("calon") ? t.getBool("calon", false) : calendarUrl.length() > 0;
+        homeOn = t.isKey("haon") ? t.getBool("haon", false) : haUrl.length() > 0;
+        intercomOn = t.isKey("icon") ? t.getBool("icon", false) : houseCode.length() > 0;
+        musicOn = t.isKey("muson") ? t.getBool("muson", false) : musicUrl.length() > 0;
+        t.end();
+    }
+    {
+        Preferences a;
+        a.begin(NS, true);
+        if (a.isKey("admin")) adminHash = a.getString("admin", "");
+        a.end();
+    }
+    // A token pasted as part of the address (https://site/?token=...) moves to the token setting: the address is
+    // shown on the settings page, a token never is.
+    const size_t bare = nightscout::urlLengthWithoutQuery(url.c_str());
+    if (bare < url.length()) {
+        char fromUrl[200];
+        nightscout::tokenFromUrl(url.c_str(), fromUrl, sizeof fromUrl);
+        if (token.isEmpty()) token = fromUrl;
+        url.remove(bare);
+        save();
+    }
+}
+
+namespace {
+// Salted with this chip's MAC, so the same password gives a different hash on each device.
+String passwordHash(const String& password) {
+    const uint64_t mac = ESP.getEfuseMac();
+    mbedtls_sha256_context ctx;
+    uint8_t d[32];
+    mbedtls_sha256_init(&ctx);
+    mbedtls_sha256_starts_ret(&ctx, 0);
+    mbedtls_sha256_update_ret(&ctx, (const uint8_t*)"grokbot-settings:", 17);
+    mbedtls_sha256_update_ret(&ctx, (const uint8_t*)&mac, sizeof mac);
+    mbedtls_sha256_update_ret(&ctx, (const uint8_t*)password.c_str(), password.length());
+    mbedtls_sha256_finish_ret(&ctx, d);
+    mbedtls_sha256_free(&ctx);
+    char hex[65];
+    for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", d[i]);
+    return String(hex);
+}
+}  // namespace
+
+void Config::setAdminPassword(const String& password) {
+    adminHash = password.length() ? passwordHash(password) : String();
+    Preferences p;
+    p.begin(NS, false);
+    if (adminHash.length()) p.putString("admin", adminHash);
+    else if (p.isKey("admin")) p.remove("admin");
+    p.end();
+}
+
+bool Config::adminPasswordIs(const String& password) const {
+    if (adminHash.isEmpty()) return true;
+    const String h = passwordHash(password);
+    uint8_t diff = 0;  // compared in full, whatever the first difference
+    for (size_t i = 0; i < 64; i++) diff |= (uint8_t)(h[i] ^ adminHash[i]);
+    return diff == 0 && adminHash.length() == 64;
 }
 
 void Config::save() const {
@@ -150,6 +228,11 @@ void Config::save() const {
     p.putString("devname", deviceName);
     p.putString("house", houseCode);
     p.putBool("dropin", allowDropIn);
+    p.putBool("grokon", grokOn);
+    p.putBool("calon", calendarOn);
+    p.putBool("haon", homeOn);
+    p.putBool("icon", intercomOn);
+    p.putBool("muson", musicOn);
     p.putString("musurl", musicUrl);
     p.putString("mustok", musicToken);
     saveGlucose(*this, p);
