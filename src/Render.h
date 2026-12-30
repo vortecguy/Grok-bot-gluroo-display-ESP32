@@ -30,7 +30,7 @@ struct HitBox {
 };
 struct HitAreas {
     HitBox value;    // the BG value at the top left
-    HitBox carbs;    // AC half of the pill
+    HitBox carbs;    // COB half of the pill
     HitBox insulin;  // IOB half of the pill
     HitBox graph;
     HitBox now;      // the NOW button while looking back

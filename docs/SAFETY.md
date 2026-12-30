@@ -92,7 +92,7 @@ The small BG on Grok's screen follows the same stages. **Always check the age be
 
 ## Its own figures are rough models
 
-Active carbs (AC), the carb and insulin curves, the hot-pink gap, the **forecast line** and the **estimated BG** are
+Carbs on board (COB), the carb and insulin curves, the hot-pink gap, the **forecast line** and the **estimated BG** are
 calculated by the device, not by Gluroo or the pump:
 
 - Every meal is assumed to absorb on the same curve, whatever it was.

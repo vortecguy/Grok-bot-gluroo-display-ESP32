@@ -128,7 +128,7 @@ ends (your voice is being sent to xAI), and red with a slash when muted.
 | **Tap the clock** | Reads out the BG, trend, age and insulin on board in the recorded voice. Tap again to stop it. |
 | **Double tap the clock** | Shows the settings address under the clock for a minute. |
 | **Tap the BG value** | The large-number view. Tap anywhere to come back. |
-| **Tap AC or IOB** | Hides or shows the carb or insulin curve. |
+| **Tap COB or IOB** | Hides or shows the carb or insulin curve. |
 | **Tap the graph** | Graph length: 6 h → 12 h → 24 h. |
 | **Swipe right / left on the graph** | Earlier hours / forward again. Tap **NOW** to return. |
 
@@ -190,7 +190,7 @@ the microphone or saying "Hey Grok" stops it.
 | # | Part | What it shows |
 |---|---|---|
 | 1 | **Latest BG and trend arrow** | The latest reading in its range colour: **green** in your target range, **orange** above it, **red** below it. Two arrows mean a fast change. `LOW` or `HIGH` means the sensor reported a value outside its range. |
-| 2 | **AC \| IOB** | **AC**, active carbs: grams still being absorbed, from the device's own carb model. **IOB**, insulin on board: Gluroo's own figure. Gray when the data behind them is old. |
+| 2 | **COB \| IOB** | **COB**, carbs on board: grams still being absorbed, from the device's own carb model. **IOB**, insulin on board: Gluroo's own figure. Gray when the data behind them is old. |
 | 3 | **Clock** | Local time from the internet. Tap to hear the BG. |
 | 4 | **Microphone** | Gray: "Hey Grok" armed. Green: Grok heard you. Red with a slash: muted. Tap it to talk to Grok. |
 | 5 | **Estimated BG** | Where BG may be, and when ("by 5:20p"). With the forecast on, where the forecast line ends 2 hours ahead. Hidden when the correction factor is not set or the data is old. When the pump data is more than 20 minutes behind, "Pump data 45 min old" (for example) shows here instead. |
@@ -210,7 +210,7 @@ the microphone or saying "Hey Grok" stops it.
 The picture above is from Gluroo Display, which has the same glucose screen. A small **orange dot** in the top right
 corner means the last fetch failed; what you see is from earlier.
 
-**Large-number view.** Tap the BG to show just the reading, very large, with its trend, change, IOB and AC. Tap
+**Large-number view.** Tap the BG to show just the reading, very large, with its trend, change, IOB and COB. Tap
 anywhere to return.
 
 <img src="img/glucose/large.png" width="400" alt="The large-number view">
@@ -226,7 +226,7 @@ latest reading is marked in stages, on the glucose screen and on Grok's screen a
 |---|---|
 | Up to 10 minutes | Normal. |
 | From 10 minutes | The age turns orange. |
-| From 15 minutes (a setting) | **Stale.** The value is gray and crossed out; arrow, change and estimate disappear; AC and IOB turn gray; **NO NEW BG** shows with how long it has been; the graph is hatched from the last reading to now. |
+| From 15 minutes (a setting) | **Stale.** The value is gray and crossed out; arrow, change and estimate disappear; COB and IOB turn gray; **NO NEW BG** shows with how long it has been; the graph is hatched from the last reading to now. |
 | From 60 minutes | The number is replaced by `---`. |
 
 **Why readings stop.** Readings travel from the sensor to a phone, from the phone to Gluroo, and from Gluroo to the
@@ -260,9 +260,9 @@ to make timing visible, not to dose from. Grok is not given them.
 - **Insulin acting** (blue): each bolus acts along a bell curve that peaks at *insulin peak* (default 75 minutes)
   and ends at *insulin action time* (default 4 hours), plus basal above or below your schedule if you entered it.
   Multiplied by your carb ratio, so both curves are in grams of carbs per hour.
-- **AC**: grams of carbs not yet absorbed, from the same carb curve.
+- **COB**: grams of carbs not yet absorbed, from the same carb curve.
 - **Estimate**: with the forecast on, where the forecast line ends. With it off: latest BG − IOB × correction factor
-  + AC × correction factor ÷ carb ratio.
+  + COB × correction factor ÷ carb ratio.
 
 ### The forecast
 

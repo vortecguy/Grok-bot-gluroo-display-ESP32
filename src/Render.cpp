@@ -48,6 +48,10 @@ uint16_t bgColor(int mgdl, const Limits& l) {
     return BG_IN_RANGE;
 }
 
+#ifndef LABEL_PAD
+#define LABEL_PAD 3  // black margin around labels on the graph, in pixels
+#endif
+
 struct Painter {
     GFXcanvas16& g;
     U8G2_FOR_ADAFRUIT_GFX& u8;
@@ -56,18 +60,23 @@ struct Painter {
         u8.setFont(font);
         return u8.getUTF8Width(s);
     }
-    void text(const uint8_t* font, int16_t x, int16_t baseline, const char* s, uint16_t c) {
+    // `box`: clear a black box LABEL_PAD larger than the text first, so lines and bars under it do not show through.
+    void text(const uint8_t* font, int16_t x, int16_t baseline, const char* s, uint16_t c, bool box = false) {
         u8.setFont(font);
+        if (box) {
+            const int16_t asc = u8.getFontAscent(), desc = u8.getFontDescent();
+            g.fillRect(x - LABEL_PAD, baseline - asc - LABEL_PAD, u8.getUTF8Width(s) + 2 * LABEL_PAD, asc - desc + 2 * LABEL_PAD, BLACK);
+        }
         u8.setFontMode(1);  // setFont() turns transparency off whenever the font changes
         u8.setForegroundColor(c);
         u8.setCursor(x, baseline);
         u8.print(s);
     }
-    void textCentered(const uint8_t* font, int16_t cx, int16_t baseline, const char* s, uint16_t c) {
-        text(font, cx - textWidth(font, s) / 2, baseline, s, c);
+    void textCentered(const uint8_t* font, int16_t cx, int16_t baseline, const char* s, uint16_t c, bool box = false) {
+        text(font, cx - textWidth(font, s) / 2, baseline, s, c, box);
     }
-    void textRight(const uint8_t* font, int16_t right, int16_t baseline, const char* s, uint16_t c) {
-        text(font, right - textWidth(font, s), baseline, s, c);
+    void textRight(const uint8_t* font, int16_t right, int16_t baseline, const char* s, uint16_t c, bool box = false) {
+        text(font, right - textWidth(font, s), baseline, s, c, box);
     }
     // Text drawn at `scale` times its size; the fonts have no anti-aliasing, so doubling stays sharp.
     int16_t scaledWidth(const uint8_t* font, const char* s, int scale) { return textWidth(font, s) * scale; }
@@ -253,7 +262,7 @@ int activeCarbs(const ScreenState& s) {
     return carbsOnBoard(*s.treatments, s.now, s.carbMinutes, s.carbPeakMin);
 }
 
-// BG once the insulin and carbs on board have acted: BG - IOB x CF + AC x CF / CR. False when the
+// BG once the insulin and carbs on board have acted: BG - IOB x CF + COB x CF / CR. False when the
 // factors are not set or the reading is too old to project from.
 float forecastAt(const ScreenState& s, int64_t until);
 float netRate(const ScreenState& s, int64_t t, float iobScale);
@@ -414,13 +423,13 @@ void drawHeader(Painter& p, const ScreenState& s, bool stale) {
         p.textRight(u8g2_font_helvR14_tf, right - aw, 74, basalText, BOLUS_TEXT);
     }
 
-    // Centre: AC | IOB pill, estimated BG below.
+    // Centre: COB | IOB pill, estimated BG below.
     if (!s.clockValid || (s.treatments == nullptr && !s.haveOnBoard)) return;
     char carbs[12], ins[12];
     const int ac = activeCarbs(s);
     snprintf(carbs, sizeof carbs, ac >= 0 ? "%dg" : "-g", ac);
     formatUnits(iobNow(s), ins, sizeof ins, true);
-    // Values only inside the pill; the AC and IOB labels sit above it. A smaller font when space is short.
+    // Values only inside the pill; the COB and IOB labels sit above it. A smaller font when space is short.
     const int16_t room = clockLeft - micW - leftEnd - 20;
     const uint8_t* vf = u8g2_font_helvB24_tf;
     int16_t cw = p.textWidth(vf, carbs) + 22, iw = p.textWidth(vf, ins) + 22;
@@ -447,7 +456,7 @@ void drawHeader(Painter& p, const ScreenState& s, bool stale) {
     p.textCentered(vf, left + cw + iw / 2, top + 29, ins, s.showInsulin ? pillText : insFill);
     hits.carbs = {(int16_t)(left - 6), 0, (int16_t)(left + cw), (int16_t)(top + h + 8)};
     hits.insulin = {(int16_t)(left + cw + 1), 0, (int16_t)(left + cw + iw + 6), (int16_t)(top + h + 8)};
-    p.textCentered(u8g2_font_helvB10_tf, left + cw / 2, top - 4, "AC", grayed ? GRAY : CARBS);
+    p.textCentered(u8g2_font_helvB10_tf, left + cw / 2, top - 4, "COB", grayed ? GRAY : CARBS);
     p.textCentered(u8g2_font_helvB10_tf, left + cw + iw / 2, top - 4, "IOB", grayed ? GRAY : PILL_INSULIN);
 
     if (stale) {  // in place of the estimate
@@ -642,14 +651,15 @@ void drawCarbsOnBoard(Painter& p, const ScreenState& s) {
     (void)any;
     // Gram scale on the left.
     // Gram scale in the left margin: ticks at the edge of the plot, values beside them.
-    p.g.drawFastHLine(PLOT_LEFT - 4, CHART_BOTTOM - CARB_AREA_H, 4, CARBS);
-    p.g.drawFastHLine(PLOT_LEFT - 4, CHART_BOTTOM - CARB_AREA_H / 2, 4, CARBS);
     char hi[6], mid[6];
     snprintf(hi, sizeof hi, "%d", (int)bells.maxV);
     snprintf(mid, sizeof mid, "%d", (int)bells.maxV / 2);
-    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 6, CHART_BOTTOM - CARB_AREA_H + 5, hi, CARBS);
-    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 6, CHART_BOTTOM - CARB_AREA_H / 2 + 5, mid, CARBS);
-    p.textRight(u8g2_font_helvR08_tf, PLOT_LEFT - 4, CHART_BOTTOM - 2, s.carbRateCurve ? "g/h" : "g", CARBS);
+    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 6, CHART_BOTTOM - CARB_AREA_H + 5, hi, CARBS, true);
+    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 6, CHART_BOTTOM - CARB_AREA_H / 2 + 5, mid, CARBS, true);
+    p.textRight(u8g2_font_helvR08_tf, PLOT_LEFT - 4, CHART_BOTTOM - 2, s.carbRateCurve ? "g/h" : "g", CARBS, true);
+    // Ticks after the labels, so the labels' black boxes do not cut them short.
+    p.g.drawFastHLine(PLOT_LEFT - 4, CHART_BOTTOM - CARB_AREA_H, 4, CARBS);
+    p.g.drawFastHLine(PLOT_LEFT - 4, CHART_BOTTOM - CARB_AREA_H / 2, 4, CARBS);
 }
 
 int scheduledCenti(const ScreenState& s, int64_t utc) {
@@ -776,10 +786,10 @@ void drawNetBell(Painter& p, const ScreenState& s) {
     // Scale in the left margin: + up, - down, in g/h.
     char hi[8];
     snprintf(hi, sizeof hi, "+%d", (int)maxV);
-    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 4, CHART_BOTTOM - CARB_AREA_H + 9, hi, CARBS);
-    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 4, zero + 4, "0", GRAY);
+    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 4, CHART_BOTTOM - CARB_AREA_H + 9, hi, CARBS, true);
+    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 4, zero + 4, "0", GRAY, true);
     snprintf(hi, sizeof hi, "-%d", (int)maxV);
-    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 4, CHART_BOTTOM - 1, hi, BOLUS_TEXT);
+    p.textRight(u8g2_font_helvR10_tf, PLOT_LEFT - 4, CHART_BOTTOM - 1, hi, BOLUS_TEXT, true);
 }
 
 // The forecast BG at time `until`: the latest reading plus the pink bell minus the blue one, summed.
@@ -845,7 +855,7 @@ void drawPrediction(Painter& p, const ScreenState& s) {
             const int16_t ww = p.textWidth(u8g2_font_helvB12_tf, word);
             int16_t lx = x + 4;
             if (lx + ww > PLOT_RIGHT) lx = x - 4 - ww;
-            p.textRight(u8g2_font_helvB12_tf, lx + ww, high ? y + 16 : y - 6, word, bgColor(v, s.limits));
+            p.textRight(u8g2_font_helvB12_tf, lx + ww, high ? y + 16 : y - 6, word, bgColor(v, s.limits), true);
             return;
         }
         if (v < lowest) {
@@ -869,7 +879,7 @@ void drawPrediction(Painter& p, const ScreenState& s) {
         char v[8];
         formatGlucose(endBg, s.units, v, sizeof v);
         const int16_t ly = endY < CHART_TOP + 22 ? endY + 20 : endY - 8;
-        p.textRight(u8g2_font_helvB12_tf, PLOT_RIGHT, ly, v, bgColor(endBg, s.limits));
+        p.textRight(u8g2_font_helvB12_tf, PLOT_RIGHT, ly, v, bgColor(endBg, s.limits), true);
     }
     if (lowMark) {  // a triangle pointing at the lowest point, with its value, kept inside the chart
         const int16_t y = chartY(lowest);
@@ -880,10 +890,10 @@ void drawPrediction(Painter& p, const ScreenState& s) {
         if (lx + lw / 2 > PLOT_RIGHT) lx = PLOT_RIGHT - lw / 2;
         if (y + 30 <= CHART_BOTTOM) {
             p.g.fillTriangle(lowX - 5, y + 14, lowX + 5, y + 14, lowX, y + 6, BG_LOW);
-            p.textCentered(u8g2_font_helvB10_tf, lx, y + 28, lo, BG_LOW);
+            p.textCentered(u8g2_font_helvB10_tf, lx, y + 28, lo, BG_LOW, true);
         } else {
             p.g.fillTriangle(lowX - 5, y - 14, lowX + 5, y - 14, lowX, y - 6, BG_LOW);
-            p.textCentered(u8g2_font_helvB10_tf, lx, y - 18, lo, BG_LOW);
+            p.textCentered(u8g2_font_helvB10_tf, lx, y - 18, lo, BG_LOW, true);
         }
     }
 }
@@ -944,23 +954,26 @@ struct LabelPlacer {
     }
     bool free(int16_t x0, int16_t y0, int16_t x1, int16_t y1) const {
         for (int i = 0; i < n; i++) {
-            if (x0 <= boxes[i].x1 + 2 && x1 >= boxes[i].x0 - 2 && y0 <= boxes[i].y1 && y1 >= boxes[i].y0) return false;
+            if (x0 <= boxes[i].x1 && x1 >= boxes[i].x0 && y0 <= boxes[i].y1 && y1 >= boxes[i].y0) return false;
         }
         return true;
     }
-    // Draws `text` centred on cx at `baseline`, or up to two rows higher; false when it fits nowhere.
+    // Draws `text` centred on cx at `baseline`, or up to three rows higher; false when it fits nowhere.
     bool place(Painter& p, const uint8_t* font, int16_t cx, int16_t baseline, const char* text, uint16_t c) {
         p.u8.setFont(font);
-        const int16_t w = p.u8.getUTF8Width(text), asc = p.u8.getFontAscent();
+        const int16_t w = p.u8.getUTF8Width(text), asc = p.u8.getFontAscent(), desc = p.u8.getFontDescent();
         int16_t x0 = cx - w / 2;
-        if (x0 < PLOT_LEFT + 1) x0 = PLOT_LEFT + 1;
-        if (x0 + w > PLOT_RIGHT - 1) x0 = PLOT_RIGHT - 1 - w;
-        for (int row = 0; row < 3; row++) {
-            const int16_t b = baseline - row * (asc + 4);
-            if (b - asc < CHART_TOP + 2) return false;
-            if (free(x0, b - asc, x0 + w, b + 1)) {
-                p.text(font, x0, b, text, c);
-                reserve(x0, b - asc, x0 + w, b + 1);
+        if (x0 < PLOT_LEFT + LABEL_PAD) x0 = PLOT_LEFT + LABEL_PAD;
+        if (x0 + w > PLOT_RIGHT - LABEL_PAD) x0 = PLOT_RIGHT - LABEL_PAD - w;
+        // Each label sits in a black box LABEL_PAD larger than its text. Boxes may overlap each other's
+        // margins, but a new box must not cover the text of a label already drawn.
+        for (int row = 0; row < 4; row++) {
+            const int16_t b = baseline - row * (asc - desc + LABEL_PAD + 1);
+            const int16_t bx0 = x0 - LABEL_PAD, by0 = b - asc - LABEL_PAD, bx1 = x0 + w + LABEL_PAD, by1 = b - desc + LABEL_PAD;
+            if (by0 < CHART_TOP + 1) return false;
+            if (free(bx0, by0, bx1, by1)) {
+                p.text(font, x0, b, text, c, true);
+                reserve(x0, b - asc, x0 + w, b - desc);
                 return true;
             }
         }
@@ -1178,7 +1191,7 @@ void drawLargeValue(Painter& p, const ScreenState& s) {
         formatUnits(iobNow(s), v, sizeof v, true);
         const int ac = activeCarbs(s);
         if (ac >= 0) {
-            snprintf(line, sizeof line, "IOB %s   AC %dg", v, ac);
+            snprintf(line, sizeof line, "IOB %s   COB %dg", v, ac);
         } else {
             snprintf(line, sizeof line, "IOB %s", v);
         }

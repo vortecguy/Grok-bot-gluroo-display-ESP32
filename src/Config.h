@@ -72,7 +72,7 @@ struct Config {
     uint8_t staleMinutes = 15;     // BG older than this is shown as stale ("NO NEW BG")
     uint8_t view = 0;              // last view chosen by tapping
     uint8_t graphHours = 6;        // graph window: 6, 12 or 24 (tap the graph)
-    bool showCarbs = true;         // carb bell on the graph (tap AC)
+    bool showCarbs = true;         // carb bell on the graph (tap COB)
     bool showInsulin = true;       // insulin bell on the graph (tap IOB)
     uint16_t historyIdleSec = 60;  // looking back returns to now after this long untouched
 

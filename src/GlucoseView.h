@@ -1,7 +1,7 @@
 // The glucose screen (gluroo-display's): builds what Render draws from the feed's data and the settings, and
 // handles its taps and swipes. The main loop decides when it is on screen.
 //
-// Touch, as in gluroo-display: tap the BG value for the large number (any tap goes back), AC or IOB to hide/show
+// Touch, as in gluroo-display: tap the BG value for the large number (any tap goes back), COB or IOB to hide/show
 // that curve, the graph for 6/12/24 hours. Swipe right on the graph for the window before, left to come back, or
 // tap NOW; it returns to now by itself after a while (a setting). Tap the clock to hear the BG (double tap: the
 // settings address). Tap the microphone to ask Grok.
