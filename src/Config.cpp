@@ -34,6 +34,7 @@ void loadGlucose(Config& c, Preferences& p) {
     c.nightStart = p.getUChar("nstart", c.nightStart);
     c.nightEnd = p.getUChar("nend", c.nightEnd);
     c.treatments = p.getBool("treat", c.treatments);
+    c.grokSeesGlucose = p.getBool("grokglu", c.grokSeesGlucose);
     c.iobMinutes = p.getUShort("iob", c.iobMinutes);
     c.carbMinutes = p.getUShort("cabs", c.carbMinutes);
     c.isf = p.getUShort("isf", c.isf);
@@ -69,6 +70,7 @@ void saveGlucose(const Config& c, Preferences& p) {
     p.putUChar("nstart", c.nightStart);
     p.putUChar("nend", c.nightEnd);
     p.putBool("treat", c.treatments);
+    p.putBool("grokglu", c.grokSeesGlucose);
     p.putUShort("iob", c.iobMinutes);
     p.putUShort("cabs", c.carbMinutes);
     p.putUShort("isf", c.isf);

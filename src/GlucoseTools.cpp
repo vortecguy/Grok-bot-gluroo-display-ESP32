@@ -106,6 +106,10 @@ void begin() {
 
 String functionsJson() {
     if (!data || !glucose::configured()) return String();
+    // "Let Grok see a glucose summary" off: only the read-out, which plays on the device and tells Grok nothing.
+    if (!config.grokSeesGlucose)
+        return R"JSON(,
+{"type":"function","name":"say_glucose","description":"The device reads out the user's glucose (the number, trend, how old it is and insulin on board) in a recorded voice, straight from the data. You are given no glucose information at all. Use it whenever the user asks about their glucose, BG, sugar, number or how it is going. After calling it, say nothing about glucose.","parameters":{"type":"object","properties":{}}})JSON";
     return R"JSON(,
 {"type":"function","name":"glucose","description":"The user's glucose situation from their CGM (through Gluroo or Dexcom Share): whether the latest reading is current or stale, its range against the user's targets, the trend, and with Gluroo insulin on board and carbs logged. Use it when the user asks how their glucose or sugar is doing, or anything that depends on it. It never contains the glucose number.","parameters":{"type":"object","properties":{}}},
 {"type":"function","name":"say_glucose","description":"The device reads out the latest glucose number, trend, age and insulin on board in a recorded voice, straight from the data. Use it whenever the user asks for their glucose, BG, sugar or number. Don't say the number yourself: after calling it, say nothing more about the numbers.","parameters":{"type":"object","properties":{}}})JSON";
@@ -113,6 +117,13 @@ String functionsJson() {
 
 String instructions() {
     if (!data || !glucose::configured()) return String();
+    if (!config.grokSeesGlucose)
+        return " This device also shows the user's glucose from their CGM on its screen. You are given no glucose "
+               "information, on purpose: it stays on the device. Whenever the user asks about their glucose, BG, "
+               "sugar, number or how it is going, call say_glucose and let the device read it out; never say or "
+               "guess anything about their glucose yourself. This is a hobby project, not a medical device: give no "
+               "insulin, dosing or treatment advice, and for anything urgent tell them to check their meter and "
+               "their CGM and pump apps.";
     return " This device also shows the user's glucose from their CGM (through Gluroo or Dexcom Share) on its screen. You never "
            "know the glucose number and must never say or guess one: when the user asks for their glucose, BG, "
            "sugar or number, call say_glucose and let the device read it out. Use the glucose tool for how it is "
@@ -125,7 +136,8 @@ bool call(const String& name, const String& args, String& r) {
     (void)args;
     if (!data) return false;
     if (name == "glucose") {
-        r = status();
+        // Not offered when off; refused anyway, so the summary can't reach xAI by a stale tool list.
+        r = config.grokSeesGlucose ? status() : result("Not available. Call say_glucose instead.");
         return true;
     }
     if (name == "say_glucose") {

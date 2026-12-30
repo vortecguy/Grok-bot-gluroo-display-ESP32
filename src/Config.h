@@ -75,6 +75,9 @@ struct Config {
     bool showCarbs = true;         // carb bell on the graph (tap COB)
     bool showInsulin = true;       // insulin bell on the graph (tap IOB)
     uint16_t historyIdleSec = 60;  // looking back returns to now after this long untouched
+    // Grok gets a glucose summary (range, trend, age, IOB, carbs; never the number) to answer "how am I doing?".
+    // Off: nothing about glucose goes to xAI; Grok can only ask the device to play its own read-out.
+    bool grokSeesGlucose = true;
 
     bool hasKey() const { return apiKey.length() > 0; }
     bool hasSource() const {

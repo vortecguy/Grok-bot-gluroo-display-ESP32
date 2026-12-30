@@ -176,6 +176,11 @@ WiFiManagerParameter pForecast("forecast", "Forecast BG line over the next 2 hou
 WiFiManagerParameter pTreatMoreClose("</div>");
 WiFiManagerParameter pTreatClose("</div>");
 WiFiManagerParameter pHistIdle("histidle", "After swiping back to older data, return to now after (seconds)", "", 4);
+WiFiManagerParameter pGrokGlu("grokglu",
+                              "Let Grok see a glucose summary: in or out of range, trend, how old, insulin on board and "
+                              "carbs, never the number. Yes: Grok answers \"how am I doing?\" in its own voice. No: "
+                              "nothing about your glucose goes to xAI; asking Grok plays the device's own recorded "
+                              "read-out", "", 1, "type='hidden' data-yn='1:Yes;0:No'");
 WiFiManagerParameter pGlScript(
     "</div><script>function gsrcShow(){var c=document.querySelector(\"input[name=gsrcpick]:checked\"),"
     "v=c?c.value:'0',f=function(i,on){document.getElementById(i).style.display=on?'':'none'};"
@@ -330,6 +335,7 @@ void fillParams() {
     setNum(pFuture, config.futureStrip);
     setNum(pForecast, config.forecast);
     setNum(pHistIdle, config.historyIdleSec);
+    setNum(pGrokGlu, config.grokSeesGlucose);
 }
 
 // The glucose half of the settings page. True when the data source changed (what was fetched no longer applies).
@@ -401,6 +407,7 @@ bool saveGlucoseParams() {
     config.futureStrip = clampInt(pFuture.getValue(), 0, 1, config.futureStrip);
     config.forecast = clampInt(pForecast.getValue(), 0, 1, config.forecast);
     config.historyIdleSec = clampInt(pHistIdle.getValue(), 10, 3600, config.historyIdleSec);
+    config.grokSeesGlucose = clampInt(pGrokGlu.getValue(), 0, 1, config.grokSeesGlucose);
     config.nightBrightness = clampInt(pNight.getValue(), 0, 100, config.nightBrightness);
     config.nightStart = clampInt(pNStart.getValue(), 0, 23, config.nightStart);
     config.nightEnd = clampInt(pNEnd.getValue(), 0, 23, config.nightEnd);
@@ -1309,7 +1316,7 @@ void setup() {
           &pCaptions, &pSearch, &pLocation, &pForget, &pGrokClose,
           &pScreenHead, &pVol, &pBright, &pNight, &pNStart, &pNEnd, &pTz, &pH24, &pFlip,
           &pGlIntro, &pSrc, &pNsOpen, &pUrl, &pToken, &pDexOpen, &pDexUser, &pDexPass, &pDexOus, &pAnyOpen,
-          &pMmol, &pLow, &pHigh, &pUlow, &pUhigh, &pStale, &pHistIdle, &pTreatOpen, &pTreat, &pTreatMore, &pIob, &pIsf, &pCr,
+          &pMmol, &pLow, &pHigh, &pUlow, &pUhigh, &pStale, &pHistIdle, &pGrokGlu, &pTreatOpen, &pTreat, &pTreatMore, &pIob, &pIsf, &pCr,
           &pCarbMin, &pCPeak, &pIDia, &pIPeak, &pSched, &pFuture, &pForecastWarn, &pForecast, &pTreatMoreClose, &pTreatClose, &pGlScript,
           &pCalIntro, &pCalOn, &pCalOpen, &pCal, &pLead, &pCalClose,
           &pHaIntro, &pHaOn, &pHaOpen, &pHaUrl, &pHaToken, &pHaClose,

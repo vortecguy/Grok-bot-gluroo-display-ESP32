@@ -157,15 +157,24 @@ the first touch only lights it for 15 seconds.
 | "Should I take insulin?" | Grok won't advise on doses or treatment, and points you to your CGM app or care team. |
 
 Grok is never given the glucose number, on purpose: a language model can garble a number while sounding sure of
-it. Only the device's recorded voice reads the number, straight from the data. **If Grok itself says a number, it
+it, and the number is personal health information that stays on the device instead of going to a cloud AI. Only
+the device's recorded voice reads the number, straight from the data. Grok does get the summary above (range,
+trend, age, insulin and carbs) when you ask how you're doing. **If Grok itself says a number, it
 did not come from the data**: it may have heard someone say it in the room. Check the screen.
+
+**Keep all glucose data off xAI:** set **Let Grok see a glucose summary** to **No** in the Glucose settings. Then
+Grok is given no glucose information at all, not even the summary: whatever you ask about your glucose ("how am I
+doing?", "what's my number?"), Grok only asks the device to play its recorded read-out, which is put together and
+played on the device. The number, trend and insulin stay local. Anything said aloud during a conversation still
+goes to xAI, as with any speech.
 
 With no glucose source, Grok isn't offered these tools at all.
 
 ## Hearing the BG
 
 Tapping the clock, or asking Grok for your number, reads out the latest data in a calm British voice made of
-recorded clips stored in the firmware:
+recorded clips stored in the firmware. The sentence is put together and played on the device itself: no cloud
+text-to-speech, so the number isn't sent anywhere to be spoken, and it works without internet.
 
 > "Blood sugar one hundred and fifty-eight, rising slowly. Three minutes ago. Four point one units of insulin on
 > board."
@@ -353,6 +362,7 @@ you to sign in. Save applies the changes at once.
 | | Graph shows the next 2 hours | No ends the graph at now. | Yes |
 | | Forecast BG line | Read the warning above it first. | Yes |
 | | Return to now after | Seconds after looking back (10–3600). | 60 |
+| | Let Grok see a glucose summary | **Yes**: Grok gets the summary below (range, trend, age, IOB, carbs; never the number) and answers "how am I doing?" in its own voice. **No**: nothing about your glucose goes to xAI; asking Grok about it plays the device's own recorded read-out instead. See [Talking to Grok about glucose](#talking-to-grok-about-glucose). | Yes |
 | Home | Calendar, Home Assistant | See the [README](../README.md#features). | — |
 | Music | Music bridge address, music token | From whoever runs the bridge; the token picks the YouTube account. | — |
 | Updates | Automatic updates, hour | On the **Update firmware** page (in the settings menu), not here. Installs new releases by itself when idle; see below. | off, 3 AM |
