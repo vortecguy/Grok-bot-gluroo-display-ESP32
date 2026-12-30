@@ -1044,7 +1044,7 @@ void drawTreatments(Painter& p, const ScreenState& s) {
 
 void drawReadings(Painter& p, const ScreenState& s) {
     const ReadingBuffer& rb = gReadings(s);
-    const int16_t r = s.windowSeconds > 6 * 3600 ? 1 : 2;  // smaller dots when they are packed closer
+    const int16_t r = 2;  // the same on 6, 12 and 24 h: packed closer, they run together into a bold line
     for (size_t i = 0; i < rb.size(); i++) {
         if (!inWindow(s, rb[i].epoch) || rb[i].epoch > s.now) continue;
         const bool current = live(s) && i + 1 == rb.size() && ageMinutes(s) < s.staleMinutes;
