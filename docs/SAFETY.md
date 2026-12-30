@@ -33,7 +33,8 @@ or its connection to xAI without telling anyone.
 Grok runs on xAI's servers. It can mishear you, misunderstand you, be wrong or make things up, and it can't answer
 at all when the internet or xAI is down.
 
-- **Grok is never given the glucose number.** When you ask how your glucose is doing, the device tells Grok only
+- **Grok is never given the glucose number.** By default it is given no glucose information at all (see Security
+  and privacy). With **Let Grok see a glucose summary** turned on, the device tells Grok only
   whether the latest reading is current or old, whether it is in, above or below your target range, the trend,
   how many minutes old it is, the insulin on board and the carbs logged in the last 3 hours. This is on purpose,
   for two reasons: a language model can garble a number while sounding sure of it, and the glucose number is
@@ -130,13 +131,14 @@ or the estimate.
 
 **Your glucose number stays on the device.** It comes from Gluroo or Dexcom and is shown and spoken on the device
 only. It is never sent to xAI, either to Grok or to be read out: the spoken number is played from recorded clips
-in the firmware. What xAI does get when you ask about your glucose is the summary in the table below (in or out
-of range, trend, age, insulin on board, carbs), and anything you or others say aloud during a conversation.
+in the firmware.
 
-**To send xAI no glucose information at all**, set **Let Grok see a glucose summary** to **No** in the Glucose
-settings. Grok then gets no summary either: when you ask about your glucose, it can only ask the device to play its
-own recorded read-out. Nothing from Gluroo or Dexcom reaches xAI. Words spoken aloud during a conversation are still
-sent, like any speech, so don't read numbers out to Grok yourself.
+**By default xAI gets no glucose information at all.** With **Let Grok see a glucose summary** set to **No** (the
+default), Grok gets no summary either: when you ask about your glucose, it can only ask the device to play its own
+recorded read-out. Nothing from Gluroo or Dexcom reaches xAI. Words spoken aloud during a conversation are still
+sent, like any speech, so don't read numbers out to Grok yourself. Only if you set it to **Yes** does xAI get the
+summary in the table below (in or out of range, trend, age, insulin on board, carbs) when you ask about your
+glucose.
 
 **What leaves the device:**
 
@@ -144,7 +146,7 @@ sent, like any speech, so don't read numbers out to Grok yourself.
 |---|---|---|
 | Gluroo (or your Nightscout site) | Requests for the readings, treatments and basal rates, with your access token | About every 5 minutes, and when you look back, if it is the glucose source |
 | Dexcom (`share2.dexcom.com`, or `shareous1.dexcom.com` outside the US) | The Dexcom username and password to log in, then requests for the readings | About every 5 minutes, and when you look back, if it is the glucose source |
-| xAI | Your voice and Grok's answer, the agent name, your town, saved facts, and the glucose summary above (never the number; none with **Let Grok see a glucose summary** set to No) | Only during a conversation, which starts with "Hey Grok", a tap, a timer, a reminder or a meeting |
+| xAI | Your voice and Grok's answer, the agent name, your town, saved facts, and the glucose summary above (never the number; only with **Let Grok see a glucose summary** set to Yes, off by default) | Only during a conversation, which starts with "Hey Grok", a tap, a timer, a reminder or a meeting |
 | xAI | The last conversation's transcript | Only when you ask Grok to continue it |
 | Google Calendar | A request for your calendar's secret address | Every 10 minutes, if set |
 | Home Assistant | Your smart home commands | When you ask Grok to control them, if set |

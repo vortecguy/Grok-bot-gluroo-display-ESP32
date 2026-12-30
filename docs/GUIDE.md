@@ -152,21 +152,21 @@ the first touch only lights it for 15 seconds.
 
 | You say | What happens |
 |---|---|
-| "Hey Grok, how's my sugar doing?" | Grok answers from a summary the device gives it: current or old, in, above or below range, the trend, how many minutes old, insulin on board and carbs logged in the last 3 hours. **No number.** For example: "You're in range and steady, with about one and a half units on board." |
+| "Hey Grok, how's my sugar doing?" | As set: the device plays its recorded read-out (the default). With **Let Grok see a glucose summary** on, Grok answers from a summary the device gives it: current or old, in, above or below range, the trend, how many minutes old, insulin on board and carbs logged in the last 3 hours. **No number.** For example: "You're in range and steady, with about one and a half units on board." |
 | "Hey Grok, what's my BG?" / "what's my number?" | Grok asks the device to read it out. You hear the recorded voice ("Blood sugar one hundred and forty, steady. Two minutes ago…"), then Grok adds a word or two. |
 | "Should I take insulin?" | Grok won't advise on doses or treatment, and points you to your CGM app or care team. |
 
 Grok is never given the glucose number, on purpose: a language model can garble a number while sounding sure of
 it, and the number is personal health information that stays on the device instead of going to a cloud AI. Only
-the device's recorded voice reads the number, straight from the data. Grok does get the summary above (range,
-trend, age, insulin and carbs) when you ask how you're doing. **If Grok itself says a number, it
+the device's recorded voice reads the number, straight from the data. **If Grok itself says a number, it
 did not come from the data**: it may have heard someone say it in the room. Check the screen.
 
-**Keep all glucose data off xAI:** set **Let Grok see a glucose summary** to **No** in the Glucose settings. Then
-Grok is given no glucose information at all, not even the summary: whatever you ask about your glucose ("how am I
-doing?", "what's my number?"), Grok only asks the device to play its recorded read-out, which is put together and
-played on the device. The number, trend and insulin stay local. Anything said aloud during a conversation still
-goes to xAI, as with any speech.
+**All glucose data stays off xAI by default.** With **Let Grok see a glucose summary** set to **No** (the default),
+Grok is given no glucose information at all: whatever you ask about your glucose ("how am I doing?", "what's my
+number?"), Grok only asks the device to play its recorded read-out, which is put together and played on the
+device. The number, trend and insulin stay local. Anything said aloud during a conversation still goes to xAI, as
+with any speech. Set it to **Yes** to let Grok answer in its own words from the summary above (range, trend, age,
+insulin and carbs, never the number); that summary then goes to xAI when you ask.
 
 With no glucose source, Grok isn't offered these tools at all.
 
@@ -362,7 +362,7 @@ you to sign in. Save applies the changes at once.
 | | Graph shows the next 2 hours | No ends the graph at now. | Yes |
 | | Forecast BG line | Read the warning above it first. | Yes |
 | | Return to now after | Seconds after looking back (10–3600). | 60 |
-| | Let Grok see a glucose summary | **Yes**: Grok gets the summary below (range, trend, age, IOB, carbs; never the number) and answers "how am I doing?" in its own voice. **No**: nothing about your glucose goes to xAI; asking Grok about it plays the device's own recorded read-out instead. See [Talking to Grok about glucose](#talking-to-grok-about-glucose). | Yes |
+| | Let Grok see a glucose summary | **Yes**: Grok gets the summary below (range, trend, age, IOB, carbs; never the number) and answers "how am I doing?" in its own voice. **No**: nothing about your glucose goes to xAI; asking Grok about it plays the device's own recorded read-out instead. See [Talking to Grok about glucose](#talking-to-grok-about-glucose). | No |
 | Home | Calendar, Home Assistant | See the [README](../README.md#features). | — |
 | Music | Music bridge address, music token | From whoever runs the bridge; the token picks the YouTube account. | — |
 | Updates | Automatic updates, hour | On the **Update firmware** page (in the settings menu), not here. Installs new releases by itself when idle; see below. | off, 3 AM |

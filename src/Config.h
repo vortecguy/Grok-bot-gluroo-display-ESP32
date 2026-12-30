@@ -77,7 +77,7 @@ struct Config {
     uint16_t historyIdleSec = 60;  // looking back returns to now after this long untouched
     // Grok gets a glucose summary (range, trend, age, IOB, carbs; never the number) to answer "how am I doing?".
     // Off: nothing about glucose goes to xAI; Grok can only ask the device to play its own read-out.
-    bool grokSeesGlucose = true;
+    bool grokSeesGlucose = false;  // off until turned on: no glucose data to xAI by default
 
     bool hasKey() const { return apiKey.length() > 0; }
     bool hasSource() const {
