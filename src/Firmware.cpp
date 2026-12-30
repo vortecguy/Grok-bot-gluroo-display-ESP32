@@ -343,6 +343,9 @@ bool checkOk = false;
 Latest checked;
 String checkWhy;
 String installWhenIdle;  // a newer version found, to install once nothing is going on
+// Before restarting to install: COUNTDOWN_MS on the screen with an Abort button, in case it is a bad time.
+constexpr uint32_t COUNTDOWN_MS = 30000;
+uint32_t countdownFrom = 0;  // millis() when it started; 0 = not counting down
 
 // Off the main loop, so the TLS handshake doesn't hold up the screen and the microphone: on the glucose task,
 // between its fetches (Background.h). A task of its own needed 12 KB of internal RAM in one piece, which after
@@ -391,6 +394,9 @@ String statusJson() {
     d["hour"] = autoHour;
     d["checking"] = (bool)checking || (bool)checkAsked;
     if (installWhenIdle.length()) d["waiting"] = installWhenIdle;
+    int left;
+    String v;
+    if (countingDown(v, left)) d["countdown"] = left;
     if (writing) d["installing"] = (int)percent;
     if (result.length()) {
         d["result"] = result;
@@ -525,6 +531,22 @@ void installPending(Show show) {
     ESP.restart();
 }
 
+bool countingDown(String& version, int& secondsLeft) {
+    if (!countdownFrom || installWhenIdle.isEmpty()) return false;
+    const uint32_t gone = millis() - countdownFrom;
+    secondsLeft = gone >= COUNTDOWN_MS ? 0 : (int)((COUNTDOWN_MS - gone + 999) / 1000);
+    version = installWhenIdle;
+    return true;
+}
+
+void abortInstall() {
+    if (installWhenIdle.isEmpty()) return;
+    // Not again until the next check: the daily one, Check now, or the one after the next start.
+    report("cancelled", "the update to v" + installWhenIdle + " was aborted on the screen", installWhenIdle);
+    installWhenIdle = "";
+    countdownFrom = 0;
+}
+
 void addRoutes(WebServer& server, Show show) {
     loadPrefs();
     srv = &server;
@@ -605,7 +627,20 @@ void loop(bool working, bool idle, Show show) {
             }
         }
     }
-    if (installWhenIdle.length() && idle && !writing && !restartAt) restartToInstall(installWhenIdle, show);
+    // Found one: once nothing is going on, 30 seconds on the screen with an Abort button, then the restart. If
+    // something starts meanwhile (a conversation, music, a call or an alarm), the countdown starts again after it.
+    if (installWhenIdle.length() && !writing && !restartAt) {
+        if (!idle) {
+            countdownFrom = 0;
+        } else if (!countdownFrom) {
+            countdownFrom = millis() | 1;
+            Serial.printf("[update] installing v%s in %u s unless aborted on the screen\n", installWhenIdle.c_str(),
+                          (unsigned)(COUNTDOWN_MS / 1000));
+        } else if (millis() - countdownFrom >= COUNTDOWN_MS) {
+            countdownFrom = 0;
+            restartToInstall(installWhenIdle, show);
+        }
+    }
 
     // Time for a check? Not while an update is written or waits, a new version is on trial, or offline.
     if (checking || installWhenIdle.length() || writing || restartAt) return;

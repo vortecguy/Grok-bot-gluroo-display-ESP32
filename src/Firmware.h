@@ -11,8 +11,8 @@
 // link is set), it goes back itself. Settings are kept either way.
 //
 // Automatic updates (off until turned on, on the page): a check once after starting and once a day at the hour
-// set. A newer release is installed when nothing is going on (no conversation, music, call or alarm): the device
-// notes it and restarts, then downloads it early in the next start-up, before the audio, Grok and the glucose
+// set. A newer release is installed when nothing is going on (no conversation, music, call or alarm): after 30
+// seconds on the screen with an Abort button, the device notes it and restarts, then downloads it early in the next start-up, before the audio, Grok and the glucose
 // take their memory. A release that went back after an automatic update isn't tried again; a newer one is.
 #pragma once
 
@@ -34,6 +34,12 @@ void installPending(Show show);
 void addRoutes(WebServer& server, Show show);
 
 bool updating();  // an upload is being written
+
+// A newer release is about to install: true for the 30 seconds before the restart, with its version and the
+// seconds left, for the screen with the Abort button.
+bool countingDown(String& version, int& secondsLeft);
+// The Abort button: no restart; the release is offered again at the next check.
+void abortInstall();
 
 // From the main loop. working: this version is doing its job (online, and the glucose fetched when a link is
 // set), which confirms a version on trial. idle: nothing is going on that a restart would cut off.

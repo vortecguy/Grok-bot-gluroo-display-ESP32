@@ -34,12 +34,20 @@ struct View {
 // Touch zones, in screen coordinates.
 constexpr int16_t MIC_X = 0, MIC_Y = 0, MIC_W = 96, MIC_H = 96;
 constexpr int16_t AGENT_CX = 240, AGENT_CY = 140, AGENT_TOUCH_R = 115;
+// The box over any screen (glucose or Grok) while an update counts down to its restart, with Abort in it.
+constexpr int16_t UPD_X = 40, UPD_Y = 96, UPD_W = 400, UPD_H = 124;
+constexpr int16_t UPD_BTN_W = 116, UPD_BTN_H = 84, UPD_BTN_X = UPD_X + UPD_W - UPD_BTN_W - 20,
+                  UPD_BTN_Y = UPD_Y + (UPD_H - UPD_BTN_H) / 2;
 // The part of the screen the animation changes: pushed every frame; the rest only when it changes.
 // The panel takes whole rows, so this column band is sent at full height.
 constexpr int16_t ANIM_X = 116, ANIM_Y = 0, ANIM_W = 248, ANIM_H = 320;
 
 bool inMic(int16_t x, int16_t y);
 bool inAgent(int16_t x, int16_t y);
+bool inUpdateBox(int16_t x, int16_t y);
+bool inUpdateAbort(int16_t x, int16_t y);  // with a margin for a finger
+// Draws the update box over what is already in `g`: a title, a line under it, and the Abort button.
+void drawUpdateBox(GFXcanvas16& g, U8G2_FOR_ADAFRUIT_GFX& u8, const char* title, const char* line);
 
 void draw(GFXcanvas16& g, U8G2_FOR_ADAFRUIT_GFX& u8, const View& v, uint32_t nowMs);
 // A fingerprint of everything outside the animation area, to know when a full push is needed.

@@ -945,6 +945,12 @@ void onTap(int16_t x, int16_t y) {
     }
 }
 
+bool updateBoxShown() {
+    String version;
+    int left;
+    return firmware::countingDown(version, left);
+}
+
 void handleTouch() {
     static bool wasDown = false, longDone = false;
     static uint32_t downMs = 0;
@@ -977,6 +983,8 @@ void handleTouch() {
         const int dx = x1 - x0, dy = y1 - y0;
         if (music::active() && millis() - downMs >= 1500 && abs(dx) < 30 && abs(dy) < 30) {
             music::stopByUser();  // hold still 1.5 s (less than the 6 s for the hotspot): the music pauses
+        } else if (updateBoxShown() && ui::inUpdateBox(x0, y0)) {  // the update box: only its Abort button
+            if (abs(dx) < 30 && abs(dy) < 30 && ui::inUpdateAbort(x0, y0)) firmware::abortInstall();
         } else if (appliedBrightness == 0) {  // backlight off at night: a touch only lights the screen for 15 s
             wakeUntilMs = millis() + 15000;
         } else if (showingGlucose && abs(dx) >= 50 && abs(dx) > 2 * abs(dy)) {
@@ -1007,6 +1015,7 @@ void applyBrightness() {
         }
     }
     if (want == 0 && wakeUntilMs && (int32_t)(millis() - wakeUntilMs) < 0) want = config.brightness;
+    if (updateBoxShown() && want < config.brightness) want = config.brightness;  // so the Abort button can be seen
     if (want != appliedBrightness) {
         panel::setBrightness(want);
         appliedBrightness = want;
@@ -1029,11 +1038,25 @@ void render() {
         const String url = WiFi.status() == WL_CONNECTED ? "http://" + WiFi.localIP().toString() : String();
         gview::update(*glu, haveSchedule ? schedSlots : nullptr, mic, url, mdnsHost + ".local");
     }
+    // An update about to install: a box with its countdown and Abort over whatever is on the screen, so the
+    // glucose screen or Grok stay usable around it. Redrawn in full when its text changes (once a second).
+    String updVersion;
+    int updLeft = 0;
+    const bool upd = firmware::countingDown(updVersion, updLeft);
+    static int updShown = -1;
+    static String updTitle, updLine;
+    const bool updChanged = (upd ? updLeft : -1) != updShown;
+    updShown = upd ? updLeft : -1;
+    if (upd && updChanged) {
+        updTitle = "Updating to v" + updVersion;
+        updLine = "Restarting to install it in " + String(updLeft) + " s";
+    }
     if (glucoseOnScreen()) {
-        if (!showingGlucose) gview::invalidate();
+        if (!showingGlucose || updChanged) gview::invalidate();
         showingGlucose = true;
         if (gview::needsDraw()) {
             gview::draw(*frame, u8);
+            if (upd) ui::drawUpdateBox(*frame, u8, updTitle.c_str(), updLine.c_str());
             panel::push(frame->getBuffer(), config.flip);
         }
         forceFull = true;  // Grok's screen is sent whole when it comes back
@@ -1156,6 +1179,8 @@ void render() {
     // The latest BG under the microphone, so it never disappears behind Grok (outside the animated band).
     const bool badge = v.screen == ui::Screen::Main && glucoseHome();
     if (badge) drawBgBadge(*frame, u8, gview::state(), 0, 104, 112);
+    if (upd) ui::drawUpdateBox(*frame, u8, updTitle.c_str(), updLine.c_str());  // every frame: the band push covers it
+    if (updChanged) forceFull = true;
     const uint32_t t1 = micros();
     const uint32_t h = ui::staticHash(v) ^ (badge ? badgeKey(gview::state()) * 2654435761u : 0);
     if (forceFull || h != lastHash) {
@@ -1220,6 +1245,12 @@ void showUpdate(const char* title, const char* line) {
     v.line1 = line;
     ui::draw(*frame, u8, v, millis());
     panel::push(frame->getBuffer(), config.flip);
+    // At start-up the backlight is still off (the main loop sets it): without this the install ran on a dark
+    // screen, which looked like the display had died.
+    if (appliedBrightness <= 0) {
+        appliedBrightness = config.brightness > 20 ? config.brightness : 60;
+        panel::setBrightness(appliedBrightness);
+    }
 }
 
 void setup() {

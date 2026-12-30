@@ -315,6 +315,47 @@ uint32_t fnv(uint32_t h, const char* s) {
 
 bool inMic(int16_t x, int16_t y) { return x >= MIC_X && x < MIC_X + MIC_W && y >= MIC_Y && y < MIC_Y + MIC_H; }
 
+bool inUpdateBox(int16_t x, int16_t y) { return x >= UPD_X && x < UPD_X + UPD_W && y >= UPD_Y && y < UPD_Y + UPD_H; }
+
+bool inUpdateAbort(int16_t x, int16_t y) {
+    return x >= UPD_BTN_X - 14 && x < UPD_BTN_X + UPD_BTN_W + 14 && y >= UPD_BTN_Y - 14 &&
+           y < UPD_BTN_Y + UPD_BTN_H + 14;
+}
+
+void drawUpdateBox(GFXcanvas16& g, U8G2_FOR_ADAFRUIT_GFX& u8, const char* title, const char* line) {
+    g.fillRoundRect(UPD_X - 3, UPD_Y - 3, UPD_W + 6, UPD_H + 6, 16, BG);  // a black edge to set it apart
+    g.fillRoundRect(UPD_X, UPD_Y, UPD_W, UPD_H, 14, rgb(38, 38, 42));
+    g.drawRoundRect(UPD_X, UPD_Y, UPD_W, UPD_H, 14, DIM);
+    const int16_t tx = UPD_X + 20, tw = UPD_BTN_X - tx - 12;
+    u8.setFont(u8g2_font_helvB14_tf);
+    u8.setFontMode(1);  // setFont() turns transparency off
+    u8.setForegroundColor(TEXT);
+    u8.setCursor(tx, UPD_Y + 42);
+    u8.print(title);
+    // The line, wrapped onto up to two rows beside the button.
+    u8.setFont(u8g2_font_helvR12_tf);
+    u8.setFontMode(1);  // setFont() turns transparency off
+    u8.setForegroundColor(DIM);
+    String rest = line;
+    for (int row = 0, y = UPD_Y + 72; row < 2 && rest.length(); row++, y += 22) {
+        int cut = rest.length();
+        while (u8.getUTF8Width(rest.substring(0, cut).c_str()) > tw) {
+            const int sp = rest.lastIndexOf(' ', cut - 1);
+            if (sp <= 0) break;
+            cut = sp;
+        }
+        u8.setCursor(tx, y);
+        u8.print(rest.substring(0, cut).c_str());
+        rest = rest.substring(cut);
+        rest.trim();
+    }
+    g.fillRoundRect(UPD_BTN_X, UPD_BTN_Y, UPD_BTN_W, UPD_BTN_H, 12, MIC_RED);
+    u8.setFont(u8g2_font_helvB18_tf);
+    u8.setFontMode(1);  // setFont() turns transparency off
+    u8.setForegroundColor(TEXT);
+    centered(u8, "Abort", UPD_BTN_Y + UPD_BTN_H / 2 + 9, UPD_BTN_X + UPD_BTN_W / 2);
+}
+
 bool inAgent(int16_t x, int16_t y) {
     const int dx = x - AGENT_CX, dy = y - AGENT_CY;
     return dx * dx + dy * dy <= AGENT_TOUCH_R * AGENT_TOUCH_R;

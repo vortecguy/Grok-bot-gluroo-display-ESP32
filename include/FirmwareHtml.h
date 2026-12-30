@@ -62,7 +62,7 @@ for(let h=-1;h<24;h++){const o=document.createElement("option");o.value=h
   o.textContent=h<0?"(no daily check)":(h%12||12)+":00 "+(h<12?"AM":"PM");$("ahour").append(o)}
 // Automatic updates: what the device says about them, refreshed while a check or an install runs.
 const RES={up_to_date:"Up to date",installed:"Installed",restarting:"Restarting to install",skipped:"Skipped",
-  feed_error:"Couldn't check",download_error:"Couldn't install",went_back:"Went back to the previous version"}
+  feed_error:"Couldn't check",cancelled:"Cancelled",download_error:"Couldn't install",went_back:"Went back to the previous version"}
 function ago(s){return s<90?"just now":s<5400?Math.round(s/60)+" minutes ago":s<129600?Math.round(s/3600)+" hours ago":Math.round(s/86400)+" days ago"}
 let poll=0
 function show(s){
@@ -72,6 +72,7 @@ function show(s){
   else if(s.wentBack){$("trial").hidden=false;$("trial").className="bad";$("trial").textContent="The last update didn't work, so the display went back to this version."}
   let t=""
   if(s.installing!==undefined)t="Installing: "+s.installing+"%"
+  else if(s.countdown!==undefined)t="Installing v"+s.waiting+" in "+s.countdown+" s. Tap Abort on the display to stop it."
   else if(s.waiting)t="v"+s.waiting+" is out: it installs as soon as nothing is going on."
   else if(s.checking)t="Checking…"
   else if(s.result)t=(RES[s.result]||s.result)+(s.detail?": "+s.detail:"")+(s.ago!==undefined?" ("+ago(s.ago)+")":"")

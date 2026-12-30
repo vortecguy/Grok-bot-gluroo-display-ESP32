@@ -46,7 +46,7 @@ static ScreenState base(const ReadingBuffer* rb) {
     return s;
 }
 
-static void glucose(const char* name, Mic mic) {
+static void glucose(const char* name, Mic mic, bool update = false) {
     static ReadingBuffer rb = series(142, Trend::FortyFiveUp, 3);
     ScreenState s = base(&rb);
     s.mic = mic;
@@ -55,11 +55,12 @@ static void glucose(const char* name, Mic mic) {
     renderScreen(c, u8, s);
     const HitBox& m = lastHitAreas().mic;
     c.drawRect(m.x0, m.y0, m.x1 - m.x0 + 1, m.y1 - m.y0 + 1, 0x07E0);  // the tap area, outlined for the check
+    if (update) ui::drawUpdateBox(c, u8, "Updating to v0.3.4", "Restarting to install it in 27 s");
     save(name, c);
 }
 
 static void grokWithBadge(const char* name, int mgdl, Trend trend, int ageMin, Units units = Units::MgDl,
-                          ui::Agent agent = ui::Agent::Listening) {
+                          ui::Agent agent = ui::Agent::Listening, bool update = false) {
     ReadingBuffer rb = series(mgdl, trend, ageMin);
     ScreenState s = base(&rb);
     s.units = units;
@@ -77,6 +78,7 @@ static void grokWithBadge(const char* name, int mgdl, Trend trend, int ageMin, U
     ui::draw(c, u8, v, 1234);
     drawBgBadge(c, u8, s, 0, 104, 112);
     c.drawRect(0, 104, 112, BADGE_H, 0x2104);  // the badge's box, for the check
+    if (update) ui::drawUpdateBox(c, u8, "Updating to v0.3.4", "Restarting to install it in 27 s");
     save(name, c);
 }
 
@@ -92,4 +94,7 @@ int main() {
     grokWithBadge("c15_badge_hidden", 118, Trend::Flat, 75);
     grokWithBadge("c16_badge_mmol", 205, Trend::FortyFiveDown, 4, Units::MmolL);
     grokWithBadge("c17_badge_low_word", 39, Trend::SingleDown, 2);
+    // The box an update shows for 30 s before it restarts to install, over either screen.
+    glucose("c20_update_over_glucose", Mic::Listening, true);
+    grokWithBadge("c21_update_over_grok", 142, Trend::FortyFiveUp, 3, Units::MgDl, ui::Agent::Idle, true);
 }
