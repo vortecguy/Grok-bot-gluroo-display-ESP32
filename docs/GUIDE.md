@@ -9,7 +9,7 @@ shows the glucose, carbs and insulin of the person you follow, read from Gluroo 
 > [the warnings and limitations](SAFETY.md) first. Not affiliated with or endorsed by Gluroo, xAI or Freenove.
 
 <p>
-<img src="img/20_glucose_home.png" width="400" alt="The glucose screen: 140 steady, carbs and insulin, the clock, a gray microphone, and a 6-hour graph">
+<img src="img/20_glucose_home.png" width="400" alt="The glucose screen: 164 rising after a meal, COB and IOB, the clock, a gray microphone, and a 6-hour graph with two meals, their boluses and the forecast">
 <img src="img/22_badge_listening.png" width="400" alt="Grok's screen while listening, with the BG 142 rising in a box on the left">
 </p>
 
