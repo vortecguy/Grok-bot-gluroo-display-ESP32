@@ -5,7 +5,7 @@
 One firmware for the Freenove **FNK0104N** (ESP32-S3, 3.5" 480x320 touch screen, ES8311 codec with microphone and
 speaker) that joins two hobby projects: **Gluroo Display**, a glucose screen, and **Grok Bot**, a "Hey Grok" voice
 assistant. The screen shows the glucose, carbs and insulin of the person you follow, read from Gluroo's Global
-Connect link. Say "Hey Grok" and it switches to Grok, xAI's realtime voice assistant, with the latest BG kept in a
+Connect link or from Dexcom Share. Say "Hey Grok" and it switches to Grok, xAI's realtime voice assistant, with the latest BG kept in a
 corner; when the conversation ends it switches back.
 
 <p>
@@ -18,10 +18,11 @@ corner; when the conversation ends it switches back.
 > it. It is not a product and is **not supported in any way**: no help, fixes, updates or warranty. Use it at your
 > own risk. **It is not a medical device**: never make treatment decisions from it, it has no glucose alarms, and
 > its data can be late, missing or wrong. Read [the warnings and limitations](docs/SAFETY.md). Not affiliated with
-> or endorsed by Gluroo, xAI, X, Freenove, Tuya, Smart Life, Google or Amazon.
+> or endorsed by Gluroo, Dexcom, xAI, X, Freenove, Google (YouTube) or Home Assistant.
 
-Status: **0.1.0, running on the board** (December 2026). Tested on one FNK0104N with a made-up Nightscout server
-(`tools/glucose/fake_nightscout.py`); a full day on a real Gluroo link is still to do (see `BRIEF.md`, step 7).
+Status: **0.3.5** (December 2026). Running every day on one FNK0104N with a real Gluroo link, and tested with a
+made-up Nightscout server (`tools/glucose/fake_nightscout.py`). Dexcom Share is built and unit-tested but not yet
+tried with a real Dexcom account.
 
 ## Glucose
 
@@ -112,7 +113,7 @@ Download the files from [Releases](../../releases/latest). Each release has `Gro
 `-app.bin` (the app alone, for 0x10000, which keeps saved settings). The full image erases the saved WiFi and keys:
 
 ```sh
-esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.3.4-full.bin
+esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.3.5-full.bin
 ```
 
 ## Updates over WiFi
@@ -136,11 +137,11 @@ which the release workflow publishes with GitHub Pages (`src/Firmware.*`, `inclu
 ## Making a release
 
 Set `GROKBOT_VERSION` in `platformio.ini`, write the notes in `docs/releases/v<version>.md`, commit, then push a
-tag: `git tag v0.3.4 && git push origin v0.3.4`. GitHub Actions (`.github/workflows/firmware.yml`) builds the
+tag: `git tag v0.3.5 && git push origin v0.3.5`. GitHub Actions (`.github/workflows/firmware.yml`) builds the
 files with `tools/make-release.sh`, publishes the release, then deploys the update feed (`firmware/latest.json` and
 the app file) to GitHub Pages, where the displays find it. The repository's Pages source must be **GitHub Actions**,
 and the `github-pages` environment must allow `v*` tags to deploy. The same script works locally:
-`PIO="$HOME/.local/bin/uvx --from platformio pio" tools/make-release.sh v0.3.4` writes them to `release/`.
+`PIO="$HOME/.local/bin/uvx --from platformio pio" tools/make-release.sh v0.3.5` writes them to `release/`.
 Every push to `main` is also built, so a commit that doesn't compile shows a red cross on GitHub.
 
 ## Build and flash
