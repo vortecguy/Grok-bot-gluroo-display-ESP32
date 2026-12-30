@@ -365,7 +365,9 @@ Open the settings page and choose **Update firmware**. If a newer release is out
 the display restarts into it in about a minute, and keeps your settings. To have it update itself, tick
 **Install new releases by itself** on the same page. It checks every day at the hour you pick, and once after it
 starts. It installs only when it isn't talking, playing music, in a call or ringing an alarm, so it may wait
-until later. While it installs, the screen says **Updating to v…** with the progress. If a new version doesn't
+until later. **Check now** and these automatic updates first show a box over the screen for 30 seconds: "Updating to
+v…, restarting to install it in … s", with an **Abort** button in case it's a bad time. Aborting leaves the release
+for the next check. While it installs, the screen says **Updating to v…** with the progress. If a new version doesn't
 work, the display goes back to the one before by itself within 10 minutes.
 
 ## Troubleshooting
