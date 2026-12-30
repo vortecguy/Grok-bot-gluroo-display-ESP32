@@ -20,7 +20,7 @@ corner; when the conversation ends it switches back.
 > its data can be late, missing or wrong. Read [the warnings and limitations](docs/SAFETY.md). Not affiliated with
 > or endorsed by Gluroo, Dexcom, xAI, X, Freenove, Google (YouTube) or Home Assistant.
 
-Status: **0.3.5** (December 2026). Running every day on one FNK0104N with a real Gluroo link, and tested with a
+Status: **0.3.6** (December 2026). Running every day on one FNK0104N with a real Gluroo link, and tested with a
 made-up Nightscout server (`tools/glucose/fake_nightscout.py`). Dexcom Share is built and unit-tested but not yet
 tried with a real Dexcom account.
 
@@ -113,7 +113,7 @@ Download the files from [Releases](../../releases/latest). Each release has `Gro
 `-app.bin` (the app alone, for 0x10000, which keeps saved settings). The full image erases the saved WiFi and keys:
 
 ```sh
-esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.3.5-full.bin
+esptool.py --chip esp32s3 write_flash 0x0 GrokBot-Glucose-v0.3.6-full.bin
 ```
 
 ## Updates over WiFi
@@ -137,11 +137,11 @@ which the release workflow publishes with GitHub Pages (`src/Firmware.*`, `inclu
 ## Making a release
 
 Set `GROKBOT_VERSION` in `platformio.ini`, write the notes in `docs/releases/v<version>.md`, commit, then push a
-tag: `git tag v0.3.5 && git push origin v0.3.5`. GitHub Actions (`.github/workflows/firmware.yml`) builds the
+tag: `git tag v0.3.6 && git push origin v0.3.6`. GitHub Actions (`.github/workflows/firmware.yml`) builds the
 files with `tools/make-release.sh`, publishes the release, then deploys the update feed (`firmware/latest.json` and
 the app file) to GitHub Pages, where the displays find it. The repository's Pages source must be **GitHub Actions**,
 and the `github-pages` environment must allow `v*` tags to deploy. The same script works locally:
-`PIO="$HOME/.local/bin/uvx --from platformio pio" tools/make-release.sh v0.3.5` writes them to `release/`.
+`PIO="$HOME/.local/bin/uvx --from platformio pio" tools/make-release.sh v0.3.6` writes them to `release/`.
 Every push to `main` is also built, so a commit that doesn't compile shows a red cross on GitHub.
 
 ## Build and flash
