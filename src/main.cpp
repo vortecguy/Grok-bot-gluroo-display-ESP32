@@ -25,6 +25,7 @@
 
 #include "Assistant.h"
 #include "Audio.h"
+#include "Background.h"
 #include "Calendar.h"
 #include "Config.h"
 #include "Firmware.h"
@@ -1407,19 +1408,22 @@ void loop() {
         static volatile bool checking = false, done = false;
         static volatile KeyState result = KeyState::Unknown;
         static String key;
+        // On the glucose task (Background.h), not a task of its own: that needed 12 KB of internal RAM in one
+        // piece, which after hours of running often wasn't there.
         if (keyCheckPending && online && !checking) {
-            keyCheckPending = false;
-            checking = true;
-            key = config.apiKey;
-            auto run = [](void*) {
+            if (key != config.apiKey) key = config.apiKey;  // not copied again while it waits for the slot
+            auto run = []() {
                 result = checkKey(key);
                 done = true;
-                vTaskDelete(nullptr);
             };
-            if (xTaskCreatePinnedToCore(run, "keycheck", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
+            if (background::post(run)) {
+                keyCheckPending = false;
+                checking = true;
+            } else if (!background::available()) {  // no glucose task (no PSRAM): here, as a last resort
+                keyCheckPending = false;
                 result = checkKey(key);
                 done = true;
-            }
+            }  // else the update check is in the slot: again on the next pass
         }
         if (done) {
             done = checking = false;

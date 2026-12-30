@@ -8,6 +8,7 @@
 #include <atomic>
 #include <new>
 
+#include "Background.h"
 #include "Config.h"
 #include "Dexcom.h"
 #include "Grok.h"
@@ -31,6 +32,13 @@ bool dropData = false;  // the source changed: start again
 bool retry = false;     // the settings were saved: try again even after a rejected token
 std::atomic<uint8_t> windowHours{6};
 std::atomic<bool> fetchNow{false};
+uint32_t sourceVersion = 1;  // under lock: +1 when the source settings are saved
+TaskHandle_t task = nullptr;
+
+// The task sleeps until its next fetch is due; anything that needs it sooner wakes it.
+void wake() {
+    if (task) xTaskNotifyGive(task);
+}
 // The published copy, under lock.
 Data* shared = nullptr;
 uint32_t version = 1;
@@ -197,9 +205,17 @@ void fetchHistory(const Config& src, bool treatments, int64_t end, int64_t windo
 void run(void*) {
     uint32_t next = 0;
     uint8_t fetchedHours = 0;
+    TickType_t wait = 0;
+    Config src;  // only the source and its link, token or login are read; copied when they change
+    uint32_t srcSeen = 0;
+    task = xTaskGetCurrentTaskHandle();
+    background::workerReady(wake);
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(250));
-        Config src;  // only the source and its link, token or login are read
+        // Asleep until the next fetch is due or something wakes it (settings saved, looking back, a wider
+        // graph, the update check), not polling: nothing to do between fetches, and no work or memory churn.
+        ulTaskNotifyTake(pdTRUE, wait);
+        wait = portMAX_DELAY;
+        background::runPending();  // the update check, whatever the glucose source (Background.h)
         bool treatments, restart, again;
         int64_t wantEnd, wantWindow;
         uint32_t wantId;
@@ -208,12 +224,15 @@ void run(void*) {
             wantEnd = histWantEnd;
             wantWindow = histWantWindow;
             wantId = histWantId;
-            src.source = source.source;
-            src.url = source.url;
-            src.token = source.token;
-            src.dexUser = source.dexUser;
-            src.dexPass = source.dexPass;
-            src.dexOutsideUs = source.dexOutsideUs;
+            if (srcSeen != sourceVersion) {
+                srcSeen = sourceVersion;
+                src.source = source.source;
+                src.url = source.url;
+                src.token = source.token;
+                src.dexUser = source.dexUser;
+                src.dexPass = source.dexPass;
+                src.dexOutsideUs = source.dexOutsideUs;
+            }
             treatments = treatmentsOn;
             restart = dropData;
             again = retry;
@@ -240,17 +259,27 @@ void run(void*) {
         }
         if (fetchNow.exchange(false)) next = millis();
         if (windowHours.load() > fetchedHours) next = millis();  // a wider graph needs more readings now
-        if (!src.hasSource() || work->tokenRejected) continue;
-        // Not during a conversation: Grok's TLS session and audio come first. Caught up right after.
-        if (WiFi.status() != WL_CONNECTED || utcNow() < 1700000000 || grok::active()) continue;
+        if (!src.hasSource() || work->tokenRejected) continue;  // until the settings are saved
+        // Not during a conversation: Grok's TLS session and audio come first. Caught up right after; WiFi,
+        // the clock and the conversation don't wake this task, so it looks again every 2 seconds meanwhile.
+        if (WiFi.status() != WL_CONNECTED || utcNow() < 1700000000 || grok::active()) {
+            wait = pdMS_TO_TICKS(2000);
+            continue;
+        }
         if (wantEnd && wantId != histDoneId) {  // someone is looking at that window: it goes first
             histDoneId = wantId;
             fetchHistory(src, treatments, wantEnd, wantWindow);
+            wait = 0;  // then on with the regular fetch
             continue;
         }
-        if ((int32_t)(millis() - next) < 0) continue;
+        const int32_t left = (int32_t)(next - millis());
+        if (left > 0) {
+            wait = pdMS_TO_TICKS(left);
+            continue;
+        }
         fetchedHours = windowHours.load();
         next = millis() + fetch(src, treatments);
+        wait = 0;  // works out the wait until the next one
     }
 }
 
@@ -282,13 +311,21 @@ void configure(const Config& c, bool sourceChanged) {
     source.dexPass = c.dexPass;
     source.dexOutsideUs = c.dexOutsideUs;
     treatmentsOn = c.treatmentsOn();
+    sourceVersion++;
     retry = true;
     fetchNow = true;
+    wake();
 }
 
-void setWindowHours(uint8_t hours) { windowHours = hours; }
+void setWindowHours(uint8_t hours) {
+    windowHours = hours;
+    wake();
+}
 
-void fetchSoon() { fetchNow = true; }
+void fetchSoon() {
+    fetchNow = true;
+    wake();
+}
 
 bool configured() {
     if (!lock) return false;
@@ -315,6 +352,7 @@ void requestHistory(int64_t end, int64_t window) {
     histWantEnd = end;
     histWantWindow = window;
     histWantId++;
+    wake();
 }
 
 bool takeHistory(History& out, uint32_t& seen) {

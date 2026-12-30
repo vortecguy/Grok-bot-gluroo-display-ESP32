@@ -10,6 +10,7 @@
 #include <mbedtls/sha256.h>
 #include <time.h>
 
+#include "Background.h"
 #include "FirmwareHtml.h"
 #include "Grok.h"
 #include "Intercom.h"
@@ -336,16 +337,18 @@ struct Schedule {
 } schedule;
 
 volatile bool checkAsked = false;  // "Check now" on the page
-volatile bool checking = false;    // the check task is running
+volatile bool checking = false;    // the check is waiting or running
 volatile bool checkDone = false;   // and has finished: its result is below
 bool checkOk = false;
 Latest checked;
 String checkWhy;
 String installWhenIdle;  // a newer version found, to install once nothing is going on
 
-// A short task, so the TLS handshake doesn't hold up the screen and the microphone. It waits its turn with the
-// calendar and the glucose fetch (one background HTTPS request at a time).
-void checkTask(void*) {
+// Off the main loop, so the TLS handshake doesn't hold up the screen and the microphone: on the glucose task,
+// between its fetches (Background.h). A task of its own needed 12 KB of internal RAM in one piece, which after
+// hours of running often wasn't there ("no memory to check"). It still waits its turn with the calendar (one
+// background HTTPS request at a time).
+void runCheck() {
     {
         net::Guard g;
         Latest l;
@@ -355,7 +358,6 @@ void checkTask(void*) {
         checkWhy = why;
     }
     checkDone = true;
-    vTaskDelete(nullptr);
 }
 
 void restartToInstall(const String& version, Show show) {
@@ -623,9 +625,9 @@ void loop(bool working, bool idle, Show show) {
     checkAsked = false;
     if (!schedule.due(autoOn, autoHour, millis(), lt.tm_hour, lt.tm_yday, asked)) return;
     checking = true;
-    if (xTaskCreatePinnedToCore(checkTask, "fwcheck", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
+    if (!background::post(runCheck)) {
         checking = false;
-        report("feed_error", "no memory to check", "");
+        report("feed_error", "the glucose task isn't running to check from", "");
     }
 }
 
